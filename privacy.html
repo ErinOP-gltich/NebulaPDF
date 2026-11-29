@@ -18,12 +18,14 @@
     r.dataset.theme = t || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
     r.classList.add('js');
     if (c === '1') r.classList.add('calm');
+    // older or low-memory devices: no glass blur, lighter animation (see .lite in nebula.css)
+    if ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4) r.classList.add('lite');
   })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Geist+Mono:wght@400..600&family=Anybody:wdth,wght@130,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/nebula.css?v=57">
+<link rel="stylesheet" href="assets/nebula.css?v=63">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF5A6E'/%3E%3Cstop offset='.5' stop-color='%23FFB547'/%3E%3Cstop offset='1' stop-color='%232FE0D0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%2305060A'/%3E%3Cellipse cx='16' cy='16' rx='12.5' ry='5' fill='none' stroke='url(%23g)' stroke-width='2.2' transform='rotate(-28 16 16)'/%3E%3Cpath d='M12 8.5h6l3.5 3.5v11.5H12z' fill='%23EEF0F7'/%3E%3C/svg%3E">
 </head>
 <body class="doc-page">
@@ -40,6 +42,7 @@
     </a>
     <nav class="nav-links" aria-label="Sections">
       <a class="nav-link" href="/#tools">Tools</a>
+      <a class="nav-link" href="/studio">Studio</a>
       <a class="nav-link active" href="/privacy" aria-current="page">Privacy</a>
       <a class="nav-link" href="/about">About</a>
     </nav>
@@ -76,7 +79,7 @@
       <span class="foot-word" aria-hidden="true">Nebula</span>
       <div class="foot-row">
         <p>Runs in your browser. Nothing is uploaded unless you choose Claude for an AI tool. Made by Aman, open source under the MIT license.</p>
-        <nav class="foot-links" aria-label="More"><a href="/privacy" aria-current="page">Privacy</a><a href="/about">About</a><a href="https://github.com/ErinOP-gltich/NebulaPDF" target="_blank" rel="noopener">GitHub</a></nav>
+        <nav class="foot-links" aria-label="More"><a href="/studio">Studio</a><a href="/privacy" aria-current="page">Privacy</a><a href="/about">About</a><a href="https://github.com/ErinOP-gltich/NebulaPDF" target="_blank" rel="noopener">GitHub</a></nav>
         <label class="switch"><input type="checkbox" id="calm-toggle"><span class="switch-track"><span class="switch-thumb"></span></span><span>Pause motion</span></label>
       </div>
     </div>
@@ -84,7 +87,7 @@
 
   <div class="rails" aria-hidden="true"></div>
 
-  <script src="assets/icons.js?v=57"></script>
-  <script src="assets/shell.js?v=57"></script>
+  <script src="assets/icons.js?v=63"></script>
+  <script src="assets/shell.js?v=63"></script>
 </body>
 </html>

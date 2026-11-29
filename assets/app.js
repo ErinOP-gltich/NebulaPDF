@@ -13,7 +13,7 @@ const sky = (() => {
   const wellAt = () => { const r = $('well').getBoundingClientRect(), h = hero.getBoundingClientRect(); return { x: r.left - h.left + r.width / 2, y: r.top - h.top + r.height / 2 }; };
 
   function build() {
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
+    const dpr = LOW_POWER ? 1 : Math.min(devicePixelRatio || 1, 1.5);
     W = hero.clientWidth; H = hero.clientHeight;
     cv.width = W * dpr; cv.height = H * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -122,7 +122,7 @@ const sky = (() => {
   let last = 0;
   function loop(now) {
     if (!running) return;
-    if (now - last > 15) { last = now; draw(now); }
+    if (now - last > (LOW_POWER ? 33 : 15)) { last = now; draw(now); } // 30 fps is plenty on a slow device
     requestAnimationFrame(loop);
   }
   function sync() {
@@ -525,7 +525,7 @@ function drawMeta() {
 function setLoading(on, text = 'Working…', frac) {
   const b = $('action-btn'), bar = $('bar');
   b.disabled = on;
-  b.innerHTML = on ? `<span class="spin" aria-hidden="true"></span>${esc(text)}` : `${esc(TOOLS[currentTool]?.btn || '')}${icon('arrow-down')}`;
+  b.innerHTML = on ? `<span class="spin" aria-hidden="true"></span>${esc(text)}` : `${icon(TOOLS[currentTool]?.btnIcon || TOOLS[currentTool]?.icon || 'download')}${esc(TOOLS[currentTool]?.btn || '')}`;
   bar.classList.toggle('hidden', !on);
   bar.classList.toggle('indeterminate', on && frac === undefined);
   bar.firstElementChild.style.width = frac === undefined ? '' : `${Math.round(frac * 100)}%`;

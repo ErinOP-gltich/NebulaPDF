@@ -228,7 +228,7 @@ Object.assign(TOOLS, {
   pdfmeta: {
     group: 'security', name: 'View PDF metadata', icon: 'info', keys: 'metadata properties info author title producer creator dates version details inspect',
     desc: 'See what a PDF says about itself: title, author, dates, software, page sizes and more.',
-    accept: PDF, btn: 'Download as JSON', libs: ['pdflib'],
+    accept: PDF, btn: 'Download as JSON', btnIcon: 'download', libs: ['pdflib'],
     options: () => `<dl class="meta-table" id="o-meta"><div><dt>Reading…</dt><dd></dd></div></dl>
       <div class="row"><button type="button" class="chip" onclick="navigator.clipboard.writeText(JSON.stringify(window.lastMeta, null, 2)).then(() => showToast('Copied'))">${icon('copy')}Copy as JSON</button></div>`,
     async ready([f]) {

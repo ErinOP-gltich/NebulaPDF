@@ -6,7 +6,7 @@
 
 **Zero uploads by default.**
 
-Nebula is a suite of 42 PDF, image and AI tools that run in your browser. Your documents are processed on your device; no file is uploaded. Each tool loads the open-source library it needs the first time you use it, and the whole app can be installed and used offline.
+Nebula is a suite of 48 PDF, image and AI tools that run in your browser. Your documents are processed on your device; no file is uploaded. Each tool loads the open-source library it needs the first time you use it, and the whole app can be installed and used offline.
 
 The AI tools run an open-source model on your device too. Each one has an optional switch to use Claude instead, for better answers: only then does the document's text leave the device (see [AI tools](#-ai-tools)).
 
@@ -14,15 +14,27 @@ The AI tools run an open-source model on your device too. Each one has an option
 
 ---
 
+## 🪐 Studio
+
+[/studio](https://nebula-pdf.vercel.app/studio) is one workspace for one PDF or Word file. Every page sits on a board you can drag to reorder; turn, delete, move and add pages, sign, watermark, number and redact them in place, and see each change at once. Nothing downloads until you press Download, and then it's one file, as PDF or Word, optionally compressed or password-protected.
+
+- **Undo and a timeline:** every change is a step. Hover a step to preview the file as it was, click it to go back.
+- **Leak check:** before you share, Studio looks through the file exactly as it will download for email addresses, phone and card numbers, comments, form answers and hidden details (author, title, software), and fixes each with one click.
+- **Save as Workflow:** the whole-file changes (watermark, page numbers, turning every page, compression, metadata clean-up) become a Workflow to run on other files.
+- **Tour:** a guided tour on a built-in sample file the first time, replayable from the ? button.
+- The pointer changes with the tool: grab and grabbing for pages, a pen for signing, a crosshair for redacting, a stamp for watermarks and numbers.
+
+The original file is never changed: Studio keeps a list of changes over it and builds the PDF only at download, so it stays quick with big files on phones.
+
 ## ✨ Tools
 
 | Group | Tools |
 |---|---|
-| Organize | Merge files (PDFs, images, Word, Excel, PowerPoint and text into one PDF), Split PDF, Remove pages, Organize pages (reorder, turn, delete), Rotate PDF, Workflow (chain several tools into one run, on one or many PDFs) |
-| Optimize | Compress PDF (lossless or image-based), Repair PDF, Read text (OCR, images and scanned PDFs) |
+| Organize | Merge files (PDFs, images, Word, Excel, PowerPoint and text into one PDF), Split PDF (by range, every page, or every few pages), Remove pages, Organize pages (reorder, turn, delete), Rotate PDF, Workflow (chain several tools into one run, on one or many PDFs) |
+| Optimize | Compress PDF (lossless or image-based, or aim for a size like under 5 MB), Repair PDF, Read text (OCR, images and scanned PDFs) |
 | Convert to PDF | Images to PDF, Word to PDF, Excel to PDF, PowerPoint to PDF, Text to PDF |
 | Convert from PDF | PDF to images (JPG/PNG), PDF to Word, PDF to PowerPoint, PDF to Excel |
-| Edit & sign | Sign PDF (draw, type or upload a signature), Edit PDF (change existing text, add text, white out), Fill in a form, Add page numbers, Add watermark, Crop PDF, Redact PDF |
+| Edit & sign | Sign PDF (draw, type or upload a signature), Edit PDF (change existing text, add text, white out), Fill in a form, Add page numbers (skip a cover page, size, colour), Add watermark (chosen pages, size), Crop PDF, Redact PDF (draw boxes, or find words, emails, phone and card numbers; repeat a box on every page; black, labelled or white boxes) |
 | Security | Protect PDF (AES-256), Unlock PDF, View PDF metadata, Remove PDF metadata |
 | Image tools | Resize, Crop, Compress, Convert (JPG/PNG/WebP), HEIC to JPG, Remove background, Image enhancer |
 | AI tools | AI PDF summarizer, AI resume analyzer, AI OCR, AI tool finder, Chat with PDF, AI document translator, AI quiz generator, AI image upscaler (2×/4×/8×), plus Remove background and Image enhancer |

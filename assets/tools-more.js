@@ -61,39 +61,59 @@ async function pageLines(view, n) {
     if (!line) { line = { y: f, size, parts: [], text: '', vp }; lines.push(line); }
     const last = line.parts.at(-1);
     if (last && e - (last.it.transform[4] + last.it.width) > size * .15 && !/\s$/.test(line.text) && !/^\s/.test(it.str)) line.text += ' ';
-    line.parts.push({ it, start: line.text.length, size });
+    line.parts.push({ it, start: line.text.length, size, fam: tc.styles?.[it.fontName]?.fontFamily || 'sans-serif' });
     line.text += it.str;
   }
   lines.forEach(l => { l.parts.sort((p, q) => p.it.transform[4] - q.it.transform[4]); });
   return { lines: lines.sort((p, q) => q.y - p.y), vp };
 }
-// The box (0..1 of the visible page) around characters [s, e) of a line.
+// How far along a run of text its first n characters reach (0..1), measured in a similar font. Letters differ in
+// width ("m" vs "i"), so counting characters would leave the edges of a redacted word showing.
+const textMeasure = document.createElement('canvas').getContext('2d');
+function textFrac(str, n, fam) {
+  if (n <= 0) return 0;
+  if (n >= str.length) return 1;
+  textMeasure.font = `100px ${fam}`;
+  const full = textMeasure.measureText(str).width;
+  return full ? textMeasure.measureText(str.slice(0, n)).width / full : n / str.length;
+}
+// The box (0..1 of the visible page) around characters [s, e) of a line, with a margin: for redaction, too big is safe.
 function lineBox(line, s, e) {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, size = 0;
   for (const p of line.parts) {
     const len = p.it.str.length, a = Math.max(s, p.start), b = Math.min(e, p.start + len);
     if (a >= b) continue;
     const [, , , , ex, fy] = p.it.transform, w = p.it.width, h = p.size;
-    const corners = [[ex + w * (a - p.start) / len, fy - h * .28], [ex + w * (b - p.start) / len, fy + h * .92]].map(([x, y]) => line.vp.convertToViewportPoint(x, y));
+    size = Math.max(size, h);
+    const corners = [[ex + w * textFrac(p.it.str, a - p.start, p.fam), fy - h * .28], [ex + w * textFrac(p.it.str, b - p.start, p.fam), fy + h * .92]].map(([x, y]) => line.vp.convertToViewportPoint(x, y));
     corners.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
   }
   if (x0 === Infinity) return null;
-  const pad = 1.5, W = line.vp.width, H = line.vp.height;
-  return { x: (x0 - pad) / W, y: (y0 - pad) / H, w: (x1 - x0 + 2 * pad) / W, h: (y1 - y0 + 2 * pad) / H };
+  const pad = 1.5 + size * .12, W = line.vp.width, H = line.vp.height;
+  return { x: (x0 - pad) / W, y: (y0 - 1.5) / H, w: (x1 - x0 + 2 * pad) / W, h: (y1 - y0 + 3) / H };
 }
 
 /* ---------- find & redact: what to look for ---------- */
+// Look-behind (?<!…) is a syntax error in Safari before 16.4, and a literal one would stop this whole file loading
+// there. So such expressions are built at run time, with a plainer fallback.
+const reOr = (src, plain, flags) => { try { return new RegExp(src, flags); } catch { return new RegExp(plain, flags); } };
 const FIND_PRESETS = {
   email: [/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, 'Email addresses'],
-  phone: [/(?<!\w)(\+?\d[\d\s().-]{7,}\d)(?!\w)/g, 'Phone numbers'],
+  phone: [reOr('(?<!\\w)(\\+?\\d[\\d\\s().-]{7,}\\d)(?!\\w)', '(\\+?\\d[\\d\\s().-]{7,}\\d)(?!\\w)', 'g'), 'Phone numbers'],
   card: [/\b(?:\d[ -]?){13,19}\b/g, 'Card and account numbers'],
   date: [/\b(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/g, 'Dates'],
 };
 function findPatterns() {
-  const words = val('o-find').split('\n').map(s => s.trim()).filter(Boolean), out = [];
-  const flags = $('o-case').checked ? 'g' : 'gi', whole = $('o-whole').checked;
-  for (const w of words) out.push(new RegExp(`${whole ? '(?<![\\p{L}\\p{N}])' : ''}${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')}${whole ? '(?![\\p{L}\\p{N}])' : ''}`, `${flags}u`));
-  for (const [k, [re]] of Object.entries(FIND_PRESETS)) if ($(`o-p-${k}`)?.checked) out.push(re);
+  return makePatterns(val('o-find').split('\n'), { exact: $('o-case').checked, whole: $('o-whole').checked, presets: Object.keys(FIND_PRESETS).filter(k => $(`o-p-${k}`)?.checked) });
+}
+// Words or phrases (and preset kinds of data) as the expressions findMatches looks for.
+function makePatterns(words, { exact = false, whole = true, presets = [] } = {}) {
+  const out = [], flags = exact ? 'g' : 'gi';
+  for (const w of words.map(s => s.trim()).filter(Boolean)) {
+    const body = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), after = whole ? '(?![\\p{L}\\p{N}])' : '';
+    out.push(reOr(`${whole ? '(?<![\\p{L}\\p{N}])' : ''}${body}${after}`, `${whole ? '\\b' : ''}${body}${after}`, `${flags}u`));
+  }
+  for (const k of presets) out.push(FIND_PRESETS[k][0]);
   return out;
 }
 async function findMatches(view, patterns) {
@@ -751,7 +771,7 @@ Object.assign(TOOLS.merge, {
 /* ---------- Workflow: run several PDF tools one after another, each on the last one's result ---------- */
 const WF_TOOLS = ['unlock', 'repair', 'rotate', 'remove', 'removeannots', 'flatten', 'findredact', 'watermark', 'numbers', 'pdfclean', 'compress', 'protect'];
 let wf = [], wfOpen = -1; // steps: [{id, v: {element id: value}}]; the step whose settings are showing
-try { wf = JSON.parse(store2.get('nebula-workflow')) || []; } catch { wf = []; }
+try { wf = JSON.parse(localStorage.getItem('nebula-workflow')) || []; } catch { wf = []; } // no store2 here: Studio loads this file without tools-ai.js
 wf = wf.filter(s => WF_TOOLS.includes(s?.id));
 // Settings are kept as values by element id, so one step's form can be put away and brought back.
 const wfGrab = box => {
@@ -773,7 +793,7 @@ const wfPut = (box, v) => Object.entries(v || {}).forEach(([id, x]) => {
   else el.value = x;
 });
 // Passwords and picked files stay in memory only.
-const wfKeep = () => store2.set('nebula-workflow', JSON.stringify(wf.map(s => ({ id: s.id, v: Object.fromEntries(Object.entries(s.v || {}).filter(([k, x]) => !(x instanceof File) && !/^o-pw/.test(k))) }))));
+const wfKeep = () => { try { localStorage.setItem('nebula-workflow', JSON.stringify(wf.map(s => ({ id: s.id, v: Object.fromEntries(Object.entries(s.v || {}).filter(([k, x]) => !(x instanceof File) && !/^o-pw/.test(k))) })))); } catch { /* private mode */ } };
 function wfSaveOpen() { const box = $('wf-edit'); if (box && wf[wfOpen]) wf[wfOpen].v = wfGrab(box); wfKeep(); }
 function wfDraw() {
   const list = $('wf-steps');
@@ -833,3 +853,129 @@ TOOLS.workflow = {
     return done.join(' · ');
   },
 };
+
+/* ---------- Upgrades to older tools ---------- */
+
+// Redact: draw boxes, or find words and kinds of data; undo, repeat a box on every page, and choose how boxes look.
+const redactCount = () => {
+  const ms = stage.marks.filter(m => m.kind === 'redact'), pages = new Set(ms.map(m => m.page)).size, el = $('o-rcount');
+  if (el) el.textContent = ms.length ? `${ms.length} ${ms.length === 1 ? 'box' : 'boxes'} on ${plural(pages, 'page')}` : '';
+};
+Object.assign(TOOLS.redact, {
+  desc: 'Black out text and images for good. Draw boxes, or find words, names, emails and numbers on every page at once.',
+  keys: `${TOOLS.redact.keys} find search email phone card repeat every page label`,
+  options: () => `${STAGE}
+    <div class="row"><button type="button" class="chip" id="o-rundo">${icon('arrow-left')}Undo last box</button>
+      <button type="button" class="chip" id="o-rrepeat">${icon('stack')}Repeat last box on every page</button>
+      <button type="button" class="chip" id="o-rclear">${icon('trash-2')}Clear this page</button><span class="hint" id="o-rcount" aria-live="polite"></span></div>
+    <details class="options-sub r-find"><summary class="field-label">${icon('search')}Find and black out words or kinds of data</summary>
+      <label class="field"><span class="field-label">Words or phrases, one per line</span><textarea id="o-find" class="input" placeholder="Jane Smith&#10;Account 4471"></textarea></label>
+      <div class="check-grid">${Object.entries(FIND_PRESETS).map(([k, [, l]]) => check(`o-p-${k}`, l, false)).join('')}</div>
+      ${row(check('o-case', 'Match capitals exactly', false), check('o-whole', 'Whole words only', true))}
+      <div class="row"><button type="button" class="chip" id="o-rfind">${icon('eye-off')}Find and mark them</button></div></details>
+    ${sel('o-rlook', 'How boxes look', [['black', 'Black box'], ['label', 'Black box marked REDACTED'], ['white', 'White box (blends into the page)']])}
+    ${hint("Drag over anything to hide; click a box to remove it. Pages with a box are rebuilt as images, so nothing under a box can be recovered, and the saved file doesn't keep the original's title, author or other hidden details.")}`,
+  async ready([f]) {
+    await stageInit(f, 'redact');
+    $('stage-page').addEventListener('pointerup', () => setTimeout(redactCount));
+    const last = () => stage.marks.filter(m => m.kind === 'redact').at(-1);
+    $('o-rundo').onclick = () => { const m = last(); if (!m) return; stage.marks.splice(stage.marks.lastIndexOf(m), 1); if (m.page !== stage.page) { stage.page = m.page; stageRender(); } else drawMarks(); redactCount(); };
+    $('o-rrepeat').onclick = () => {
+      const m = last();
+      if (!m) return showToast('Draw a box first.', true);
+      for (let n = 1; n <= stage.view.numPages; n++) if (n !== m.page) stage.marks.push({ ...m, page: n });
+      drawMarks(); redactCount();
+      showToast(`Repeated on all ${stage.view.numPages} pages. Undo last box takes them off one at a time, or use Clear this page.`);
+    };
+    $('o-rclear').onclick = () => { stage.marks = stage.marks.filter(m => m.page !== stage.page); drawMarks(); redactCount(); };
+    $('o-rfind').onclick = async () => {
+      const pats = findPatterns();
+      if (!pats.length) return showToast('Type what to look for, or tick a kind of data.', true);
+      try {
+        const hits = await findMatches(stage.view, pats);
+        hits.forEach(h => stage.marks.push({ page: h.page, kind: 'redact', ...h.box }));
+        drawMarks(); redactCount();
+        showToast(hits.length ? `Marked ${hits.length} ${hits.length === 1 ? 'match' : 'matches'} on ${plural(new Set(hits.map(h => h.page)).size, 'page')}. Click any box to keep that one.` : 'Nothing matched.', !hits.length);
+      } finally { setLoading(false); }
+    };
+  },
+  async run([f]) {
+    const boxes = stage.marks.filter(m => m.kind === 'redact');
+    if (!boxes.length) throw new UserError('Drag over the parts of the page to black out first, or use Find.');
+    const look = $('o-rlook')?.value || 'black', doc = await openPdf(f), out = await PDFLib.PDFDocument.create(), n = doc.getPageCount();
+    for (let i = 0; i < n; i++) {
+      const ms = boxes.filter(m => m.page === i + 1);
+      if (!ms.length) { out.addPage((await out.copyPages(doc, [i]))[0]); continue; }
+      progress(`Redacting page ${i + 1}`, i / n);
+      await addImagePage(out, await pageJpeg(stage.view, i + 1, 200, .9, (ctx, c) => {
+        for (const m of ms) {
+          const x = m.x * c.width, y = m.y * c.height, w = m.w * c.width, h = m.h * c.height;
+          ctx.fillStyle = look === 'white' ? '#fff' : '#000';
+          ctx.fillRect(x, y, w, h);
+          const size = Math.min(h * .62, w / 6.2);
+          if (look !== 'label' || size < 9) continue;
+          Object.assign(ctx, { fillStyle: '#fff', font: `700 ${size}px Helvetica, Arial, sans-serif`, textAlign: 'center', textBaseline: 'middle' });
+          ctx.fillText('REDACTED', x + w / 2, y + h / 2);
+        }
+      }));
+    }
+    save(await out.save(), `${stem(f)}-redacted.pdf`);
+    return `Redacted ${boxes.length} ${boxes.length === 1 ? 'area' : 'areas'} on ${plural(new Set(boxes.map(m => m.page)).size, 'page')}`;
+  },
+});
+
+// Compress: or aim for a size (under 5 MB for email, say), trying stronger settings until it fits.
+const COMPRESS0 = { options: TOOLS.compress.options, run: TOOLS.compress.run };
+Object.assign(TOOLS.compress, {
+  desc: 'Make a PDF smaller for email and uploads, or aim for a size, like under 5 MB.',
+  options: () => COMPRESS0.options() + sel('o-target', 'Or aim for a size (overrides the setting above)', [['', 'No target'], ['1', 'Under 1 MB'], ['2', 'Under 2 MB'], ['5', 'Under 5 MB (most email)'], ['10', 'Under 10 MB'], ['25', 'Under 25 MB (Gmail attachments)']]),
+  async run([f]) {
+    const target = +($('o-target')?.value || 0) * 1048576;
+    if (!target) return COMPRESS0.run([f]);
+    if (f.size <= target) throw new UserError(`This PDF is already under ${kb(target)}.`);
+    const tries = [null, [150, .8], [110, .65], [90, .55], [72, .5], [60, .4], [50, .3]], view = await openView(f);
+    let best = null;
+    for (const t of tries) {
+      const out = t ? await rasterize(view, ...t) : await (await openPdf(f)).save({ useObjectStreams: true });
+      if (!best || out.byteLength < best.byteLength) best = out;
+      if (out.byteLength <= target) break;
+    }
+    save(best, `${stem(f)}-compressed.pdf`);
+    return best.byteLength <= target ? `Compressed from ${kb(f.size)} to ${kb(best.byteLength)}, under ${kb(target)}`
+      : `The smallest it would go is ${kb(best.byteLength)} (from ${kb(f.size)}). Try splitting it into parts.`;
+  },
+});
+
+// Split: also into files of a few pages each.
+const SPLIT0 = TOOLS.split.run;
+Object.assign(TOOLS.split, {
+  desc: 'Pull out the pages you need, or break a PDF into separate files: by range, every page, or every few pages.',
+  options: () => row(
+    sel('o-mode', 'How to split', [['pick', 'Chosen pages, as one PDF'], ['ranges', 'Each range as its own PDF'], ['chunks', 'Every few pages as its own PDF'], ['every', 'Every page as its own PDF']]),
+    inp('o-ranges', 'Pages', 'placeholder="1-3, 5" inputmode="numeric"'), inp('o-chunk', 'Pages in each file', 'type="number" min="1" value="2" inputmode="numeric"')) + PICKER + hint('Several files download together as a .zip.'),
+  async ready([f]) {
+    const sync = () => {
+      const m = val('o-mode');
+      $('o-picker').classList.toggle('hidden', m === 'every' || m === 'chunks');
+      $('o-ranges').closest('.field').classList.toggle('hidden', m === 'every' || m === 'chunks');
+      $('o-chunk').closest('.field').classList.toggle('hidden', m !== 'chunks');
+    };
+    $('o-mode').onchange = sync;
+    sync();
+    await pickerInit(f, 'keep');
+  },
+  async run([f]) {
+    if (val('o-mode') !== 'chunks') return SPLIT0([f]);
+    const src = await openPdf(f), n = src.getPageCount(), size = Math.max(1, parseInt(val('o-chunk')) || 1);
+    if (size >= n) throw new UserError(`This PDF has ${plural(n, 'page')}, so files of ${size} would just be the same PDF.`);
+    const out = [];
+    for (let a = 0; a < n; a += size) {
+      progress(`File ${out.length + 1} of ${Math.ceil(n / size)}`, a / n);
+      const d = await PDFLib.PDFDocument.create(), idx = Array.from({ length: Math.min(size, n - a) }, (_, i) => a + i);
+      (await d.copyPages(src, idx)).forEach(p => d.addPage(p));
+      out.push({ name: `${stem(f)}-${a + 1}${idx.length > 1 ? `-${idx.at(-1) + 1}` : ''}.pdf`, data: await d.save() });
+    }
+    await saveMany(out, `${stem(f)}-split.zip`);
+    return `Split into ${plural(out.length, 'file')} of up to ${plural(size, 'page')}`;
+  },
+});

@@ -16,6 +16,9 @@ const CDN = {
 };
 const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+// .at() arrived in Safari 15.4; older iPhones and iPads get this small stand-in.
+for (const T of [Array, String]) if (!T.prototype.at) Object.defineProperty(T.prototype, 'at', { value(i) { i = Math.trunc(i) || 0; return this[i < 0 ? this.length + i : i]; }, configurable: true, writable: true });
+const LOW_POWER = document.documentElement.classList.contains('lite');
 class UserError extends Error {}
 const loading = {};
 // Loads scripts in order (autotable needs jspdf first), each only once.
@@ -162,6 +165,41 @@ function frame(page) {
 function drawLabel(page, text, dx, dy, { turn = 0, ...opts }) {
   const f = frame(page), p = f.at(dx, dy);
   page.drawText(text, { ...opts, x: p.x, y: p.y, rotate: PDFLib.degrees(f.r + turn) });
+}
+// Text the PDF's built-in fonts can draw (WinAnsi: Latin letters, digits, common punctuation). Anything else would come
+// out wrong in the file, so the tools say so instead.
+const LATIN_ONLY = 'Use Latin letters, numbers and common punctuation: the PDF’s built-in fonts have no others.';
+const stampable = t => /^[\x20-\x7E\xA0-\xFF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]*$/.test(t);
+// Page numbers and text watermarks, worked out in visible-page space (pt from the top-left), so the tools and
+// Studio's live preview put them in exactly the same place.
+const NUM_SIZE = 10, NUM_MARGIN = 28;
+const numberLabel = (fmt, n, last) => ({ n: `${n}`, page: `Page ${n}`, of: `Page ${n} of ${last}`, slash: `${n} / ${last}` }[fmt] || `${n}`);
+function numberSpot(pos, w, h, tw, size = NUM_SIZE) { // baseline start of a label `tw` wide
+  const [v, side] = pos.split('-');
+  return { x: side === 'left' ? NUM_MARGIN : side === 'right' ? w - NUM_MARGIN - tw : (w - tw) / 2, y: v === 'top' ? NUM_MARGIN + size * .7 : h - NUM_MARGIN };
+}
+function stampSpot(w, h, width96, diag, k = 1) { // `width96`: the text's width at 96 pt. Centred, along the diagonal or level; `k` shrinks it.
+  const a = diag ? Math.atan2(h, w) : 0, span = (diag ? Math.hypot(w, h) : w) * .75 * k;
+  const size = Math.min(96, 96 * span / width96), tw = width96 * size / 96, capH = size * .7;
+  // step back half the text's length along its direction, and half its cap height along "up"
+  const dir = [Math.cos(a), -Math.sin(a)], up = [-Math.sin(a), -Math.cos(a)];
+  return { size, turn: a * 180 / Math.PI, x: w / 2 - dir[0] * tw / 2 - up[0] * capH / 2, y: h / 2 - dir[1] * tw / 2 - up[1] * capH / 2 };
+}
+// `skip`: leave the first pages (a cover, say) unnumbered; numbering starts on the page after them.
+async function stampNumbers(doc, { pos = 'bottom-center', fmt = 'n', start = 1, skip = 0, size = NUM_SIZE, color = 'black' }) {
+  const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica), pages = doc.getPages(), last = pages.length - skip + start - 1;
+  pages.forEach((p, k) => {
+    if (k < skip) return;
+    const label = numberLabel(fmt, k - skip + start, last), fr = frame(p), at = numberSpot(pos, fr.w, fr.h, font.widthOfTextAtSize(label, size), size);
+    drawLabel(p, label, at.x, at.y, { font, size, color: PDFLib.rgb(...COLORS[color] || COLORS.black) });
+  });
+}
+async function stampText(doc, { text, angle = 'diag', color = 'grey', opacity = .2, scale = 1 }, pages = doc.getPages()) {
+  const font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold), w96 = font.widthOfTextAtSize(text, 96);
+  for (const p of pages) {
+    const fr = frame(p), at = stampSpot(fr.w, fr.h, w96, angle === 'diag', scale);
+    drawLabel(p, text, at.x, at.y, { font, size: at.size, turn: at.turn, opacity, color: PDFLib.rgb(...COLORS[color]) });
+  }
 }
 
 /* =====================================================================
@@ -1329,16 +1367,15 @@ const TOOLS = {
     options: () => row(
       sel('o-pos', 'Position', [['bottom-center', 'Bottom center'], ['bottom-right', 'Bottom right'], ['bottom-left', 'Bottom left'], ['top-center', 'Top center'], ['top-right', 'Top right'], ['top-left', 'Top left']]),
       sel('o-fmt', 'Style', [['n', '1'], ['page', 'Page 1'], ['of', 'Page 1 of 9'], ['slash', '1 / 9']]),
-      inp('o-start', 'Start at', 'type="number" min="1" value="1"')),
+      inp('o-start', 'Start at', 'type="number" min="1" value="1"')) +
+      row(sel('o-skip', 'Leave unnumbered', [['0', 'No pages'], ['1', 'The first page (a cover)'], ['2', 'The first 2 pages'], ['3', 'The first 3 pages']]),
+        sel('o-nsize', 'Size', [['10', 'Normal'], ['8', 'Small'], ['12', 'Large'], ['16', 'Extra large']]),
+        sel('o-ncolor', 'Colour', [['black', 'Black'], ['grey', 'Grey'], ['blue', 'Blue'], ['red', 'Red']])),
     async run([f]) {
-      const doc = await openPdf(f), font = await doc.embedFont(PDFLib.StandardFonts.Helvetica), pages = doc.getPages();
-      const start = Math.max(1, parseInt(val('o-start')) || 1), last = pages.length + start - 1, [v, h] = val('o-pos').split('-'), size = 10, m = 28;
-      pages.forEach((p, k) => {
-        const n = k + start, label = { n: `${n}`, page: `Page ${n}`, of: `Page ${n} of ${last}`, slash: `${n} / ${last}` }[val('o-fmt')];
-        const fr = frame(p), tw = font.widthOfTextAtSize(label, size);
-        const dx = h === 'left' ? m : h === 'right' ? fr.w - m - tw : (fr.w - tw) / 2;
-        drawLabel(p, label, dx, v === 'top' ? m + size * .7 : fr.h - m, { font, size, color: PDFLib.rgb(0, 0, 0) });
-      });
+      const doc = await openPdf(f), skip = +($('o-skip')?.value || 0);
+      if (skip >= doc.getPageCount()) throw new UserError(`This PDF has ${plural(doc.getPageCount(), 'page')}, so leaving ${plural(skip, 'page')} unnumbered would number none.`);
+      await stampNumbers(doc, { pos: val('o-pos'), fmt: val('o-fmt'), start: Math.max(1, parseInt(val('o-start')) || 1),
+        skip, size: +($('o-nsize')?.value || NUM_SIZE), color: $('o-ncolor')?.value || 'black' });
       save(await doc.save(), `${stem(f)}-numbered.pdf`);
       return 'Page numbers added';
     },
@@ -1357,10 +1394,12 @@ const TOOLS = {
         <label class="field"><span class="field-label">Logo image (PNG with a transparent background works best)</span><input id="o-logo" type="file" accept="image/*" class="input file-pick"></label>
         ${row(sel('o-lpos', 'Position', [['center', 'Centre'], ['br', 'Bottom right'], ['bl', 'Bottom left'], ['tr', 'Top right'], ['tl', 'Top left'], ['tile', 'Tiled across the page']]),
           sel('o-lsize', 'Size', [['.35', 'Medium'], ['.18', 'Small'], ['.6', 'Large']]))}</div>
-      ${sel('o-opacity', 'Strength', [['.2', 'Faint'], ['.35', 'Medium'], ['.6', 'Strong'], ['1', 'Solid']])}`,
+      ${row(sel('o-opacity', 'Strength', [['.2', 'Faint'], ['.35', 'Medium'], ['.6', 'Strong'], ['1', 'Solid']]), sel('o-wscale', 'Text size', [['1', 'Across the page'], ['.65', 'Medium'], ['.4', 'Small']]),
+        inp('o-wpages', 'Pages (empty for all)', 'placeholder="All pages, or 1-3, 5" inputmode="numeric"'))}`,
     async run([f]) {
       const logoMode = segValue('o-wkind') === 'logo', opacity = +val('o-opacity');
-      const doc = await openPdf(f);
+      const doc = await openPdf(f), only = $('o-wpages')?.value.trim() ? new Set(parseRanges(val('o-wpages'), doc.getPageCount())) : null;
+      const chosenPages = doc.getPages().filter((_, i) => !only || only.has(i));
       if (logoMode) {
         const file = $('o-logo').files[0];
         if (!file) throw new UserError('Choose a logo image first.');
@@ -1368,7 +1407,7 @@ const TOOLS = {
         const c = Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
         c.getContext('2d').drawImage(bmp, 0, 0);
         const img = await doc.embedPng(await canvasBytes(c, 'image/png')), pos = val('o-lpos'), k = +val('o-lsize');
-        for (const p of doc.getPages()) {
+        for (const p of chosenPages) {
           const fr = frame(p), w = Math.min(fr.w, fr.h) * (pos === 'tile' ? .22 : k), h = w * bmp.height / bmp.width, m = Math.min(fr.w, fr.h) * .05;
           const spots = pos === 'tile'
             ? Array.from({ length: Math.ceil(fr.h / (h * 2.2)) * Math.ceil(fr.w / (w * 1.8)) }, (_, i) => { const cols = Math.ceil(fr.w / (w * 1.8)); return [(i % cols) * w * 1.8 + (Math.floor(i / cols) % 2) * w * .9, Math.floor(i / cols) * h * 2.2 + m]; })
@@ -1383,15 +1422,8 @@ const TOOLS = {
       }
       const text = val('o-text').trim();
       if (!text) throw new UserError('Enter the watermark text.');
-      const font = await doc.embedFont(PDFLib.StandardFonts.HelveticaBold), diag = val('o-angle') === 'diag';
-      for (const p of doc.getPages()) {
-        const fr = frame(p), a = diag ? Math.atan2(fr.h, fr.w) : 0, span = (diag ? Math.hypot(fr.w, fr.h) : fr.w) * .75;
-        const size = Math.min(96, 96 * span / font.widthOfTextAtSize(text, 96)), tw = font.widthOfTextAtSize(text, size), capH = size * .7;
-        // centre the text: step back half its length along its direction, and half its cap height along "up"
-        const dir = [Math.cos(a), -Math.sin(a)], up = [-Math.sin(a), -Math.cos(a)];
-        drawLabel(p, text, fr.w / 2 - dir[0] * tw / 2 - up[0] * capH / 2, fr.h / 2 - dir[1] * tw / 2 - up[1] * capH / 2,
-          { font, size, turn: a * 180 / Math.PI, opacity, color: PDFLib.rgb(...COLORS[val('o-color')]) });
-      }
+      if (!stampable(text)) throw new UserError(LATIN_ONLY);
+      await stampText(doc, { text, angle: val('o-angle'), color: val('o-color'), opacity, scale: +($('o-wscale')?.value || 1) }, chosenPages);
       save(await doc.save(), `${stem(f)}-watermarked.pdf`);
       return 'Watermark added';
     },
