@@ -249,18 +249,34 @@ function setCropRatio(r) {
 /* ---------- the tools ---------- */
 Object.assign(TOOLS, {
   pdfmeta: {
-    group: 'security', name: 'View PDF metadata', icon: 'info', keys: 'metadata properties info author title producer creator dates version details inspect',
-    desc: 'See what a PDF says about itself: title, author, dates, software, page sizes and more.',
-    accept: PDF, btn: 'Download as JSON', btnIcon: 'download', libs: ['pdflib'],
-    options: () => `<dl class="meta-table" id="o-meta"><div><dt>Reading…</dt><dd></dd></div></dl>
-      <div class="row"><button type="button" class="chip" onclick="navigator.clipboard.writeText(JSON.stringify(window.lastMeta, null, 2)).then(() => showToast('Copied'))">${icon('copy')}Copy as JSON</button></div>`,
+    group: 'security', name: 'View metadata', icon: 'info', keys: 'metadata properties info author title producer creator dates version details inspect exif gps location camera photo xmp iptc lens iso fonts',
+    desc: 'See everything a PDF or photo says about itself: author, software, dates, fonts, camera, settings, and where a photo was taken.',
+    accept: `${PDF},${IMG}`, drop: 'Drop a PDF or photo here', note: 'A PDF, or a JPG, PNG, WebP or HEIC photo', btn: 'Download as JSON', btnIcon: 'download', libs: ['pdflib'], wide: true,
+    options: () => `<div id="o-meta" class="mt"><p class="hint">Reading…</p></div>
+      <div class="row"><button type="button" class="chip" onclick="navigator.clipboard.writeText(JSON.stringify(window.lastMeta, null, 2)).then(() => showToast('Copied'))">${icon('copy')}Copy everything as JSON</button></div>`,
     async ready([f]) {
-      const m = window.lastMeta = await readMeta(f), fmt = v => v instanceof Date ? v.toLocaleString() : Array.isArray(v) ? v.join(', ') : v === true ? 'Yes' : v === false ? 'No' : v ?? '—';
-      $('o-meta').innerHTML = Object.entries(m).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(fmt(v))}</dd></div>`).join('');
+      try {
+        const m = window.lastMeta = isPdf(f) ? await inspectPdf(f) : await inspectImage(f);
+        $('o-meta').innerHTML = metaView(m, f);
+        $('o-meta').onclick = async e => {
+          const b = e.target.closest('[data-mt]');
+          if (!b) return;
+          if (b.dataset.mt === 'copy') navigator.clipboard.writeText(b.dataset.v).then(() => showToast('Coordinates copied'));
+          if (b.dataset.mt === 'strip') { // a clean copy: re-saving through a canvas keeps the pixels and nothing else
+            try {
+              setLoading(true, 'Saving a clean copy');
+              const blob = await encodeImage(canvasOf(await decodeImage(f)), outType(f, 'same'), .95);
+              saveImage(blob, f, '-clean');
+              showToast('Saved a copy without location, camera or any other metadata');
+            } finally { setLoading(false); }
+          }
+          if (b.dataset.mt === 'pdfclean') openTool('pdfclean', null, [f]);
+        };
+      } catch (e) { $('o-meta').innerHTML = `<p class="hint">${esc(e.message || 'This file’s details couldn’t be read.')}</p>`; }
     },
     async run([f]) {
-      const m = window.lastMeta || await readMeta(f);
-      save(new Blob([JSON.stringify(m, null, 2)], { type: 'application/json' }), `${stem(f)}-metadata.json`);
+      const m = window.lastMeta || (isPdf(f) ? await inspectPdf(f) : await inspectImage(f));
+      save(new Blob([JSON.stringify(m, (k, v) => v instanceof Uint8Array || ArrayBuffer.isView(v) ? `${v.byteLength} bytes` : v, 2)], { type: 'application/json' }), `${stem(f)}-metadata.json`);
       return 'Metadata saved';
     },
   },
@@ -538,7 +554,7 @@ Object.assign(TOOLS, {
     },
   },
 });
-SUGGEST.image = ['removebg', 'imgcompress', 'imgresize', 'imgcrop', 'enhance', 'upscale', 'imgconvert', 'jpg2pdf', 'ocr'];
+SUGGEST.image = ['removebg', 'imgcompress', 'imgresize', 'imgcrop', 'enhance', 'upscale', 'pdfmeta', 'imgconvert', 'jpg2pdf', 'ocr'];
 SUGGEST.pdf.push('pdfmeta', 'pdfclean');
 
 // Everything a PDF's metadata says, as one plain object.
@@ -568,5 +584,148 @@ async function readMeta(f) {
     'XMP metadata': cat.has(PDFName.of('Metadata')), Tagged: cat.has(PDFName.of('MarkInfo')),
     'Has attachments': !!get(() => cat.lookup(PDFName.of('Names'))?.has(PDFName.of('EmbeddedFiles'))),
     'Has JavaScript': !!get(() => cat.lookup(PDFName.of('Names'))?.has(PDFName.of('JavaScript'))) || cat.has(PDFName.of('OpenAction')),
+  };
+}
+
+/* ---------- View metadata: every kind of detail a PDF or photo carries, grouped, with where a photo was taken ---------- */
+const MT_ICON = { File: 'file-text', 'Document details': 'info', 'XMP (extended details)': 'stack', Structure: 'layout-grid', Fonts: 'type', Pictures: 'image', Annotations: 'chat',
+  Attachments: 'file-up', JavaScript: 'bolt', Camera: 'camera', 'How it was taken': 'enhance', Location: 'compass', Dates: 'text-cursor-input', 'Software and author': 'edit', 'Colour profile': 'sparkles' };
+const mtVal = v => v == null || v === '' ? '—' : v instanceof Date ? (isNaN(v) ? '—' : v.toLocaleString()) : Array.isArray(v) ? v.map(mtVal).join(', ')
+  : ArrayBuffer.isView(v) ? `${v.byteLength} bytes of data` : typeof v === 'object' ? Object.entries(v).map(([k, x]) => `${k}: ${mtVal(x)}`).join(' · ') : v === true ? 'Yes' : v === false ? 'No' : String(v);
+const mtRows = o => !o ? '' : Object.entries(o).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length)).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(mtVal(v))}</dd></div>`).join('');
+function metaView(m, f) {
+  const sec = (title, rows, extra = '') => rows ? `<section class="mt-sec"><h3>${icon(MT_ICON[title] || 'info')}${esc(title)}</h3>${extra}<dl class="meta-table">${rows}</dl></section>` : '';
+  let html = '';
+  if (m.findings?.length) html += `<div class="mt-flags">${m.findings.map(([level, text]) => `<span class="mt-flag ${level}">${icon(level === 'warn' ? 'eye' : 'check')}${esc(text)}</span>`).join('')}</div>`;
+  if (m.Location) {
+    const { latitude: la, longitude: lo } = m.Location, at = `${la.toFixed(6)}, ${lo.toFixed(6)}`;
+    html += `<section class="mt-sec mt-loc"><h3>${icon('compass')}Where it was taken</h3>
+      <p class="mt-where"><b class="mono">${esc(at)}</b>${m.Location.Altitude != null ? ` <span class="hint">· ${esc(mtVal(m.Location.Altitude))} above sea level</span>` : ''}</p>
+      <p class="hint">Anyone you send this photo to can see this. The map opens on openstreetmap.org, only if you click it.</p>
+      <div class="row"><a class="chip" href="https://www.openstreetmap.org/?mlat=${la}&mlon=${lo}#map=16/${la}/${lo}" target="_blank" rel="noopener noreferrer">${icon('open')}Open on a map</a>
+        <button type="button" class="chip" data-mt="copy" data-v="${esc(at)}">${icon('copy')}Copy coordinates</button>
+        <button type="button" class="chip" data-mt="strip">${icon('broom')}Save a copy without location or metadata</button></div>
+      <dl class="meta-table">${mtRows(m.Location)}</dl></section>`;
+  }
+  for (const [title, rows] of Object.entries(m.sections || {})) html += sec(title, mtRows(rows));
+  if (m.kind === 'image' && !m.Location) html += `<div class="row"><button type="button" class="chip" data-mt="strip">${icon('broom')}Save a copy without any metadata</button></div>`;
+  if (m.kind === 'pdf') html += `<div class="row"><button type="button" class="chip" data-mt="pdfclean">${icon('broom')}Remove this PDF’s metadata</button></div>`;
+  for (const [title, obj] of Object.entries(m.raw || {})) {
+    if (!obj) continue;
+    const rows = mtRows(obj);
+    if (rows) html += `<details class="mt-raw"><summary>${icon('stack')}All ${esc(title)} tags <span class="mono">${Object.keys(obj).length}</span></summary><dl class="meta-table">${rows}</dl></details>`;
+  }
+  if (m.xmpText) html += `<details class="mt-raw"><summary>${icon('file-text')}Raw XMP <span class="mono">${kb(m.xmpText.length)}</span></summary><pre class="mt-pre">${esc(m.xmpText.slice(0, 20000))}</pre></details>`;
+  return html || `<p class="hint">No details found.</p>`;
+}
+// XMP is XML: every leaf element and attribute becomes "prefix:name: value".
+function xmpPairs(text) {
+  const out = {}, doc = new DOMParser().parseFromString(text.replace(/^[^<]*/, ''), 'application/xml');
+  if (doc.querySelector('parsererror')) return out;
+  const walk = el => {
+    for (const a of el.attributes || []) if (!/^(xmlns|rdf:about|xml:)/.test(a.name)) out[a.name] = a.value;
+    const kids = [...el.children];
+    if (!kids.length && el.textContent.trim() && el.prefix !== 'rdf') out[el.tagName] = el.textContent.trim();
+    else if (kids.length && kids.every(k => k.tagName === 'rdf:li' || k.localName === 'Seq' || k.localName === 'Alt' || k.localName === 'Bag')) {
+      const vals = [...el.querySelectorAll('li')].map(li => li.textContent.trim()).filter(Boolean);
+      if (vals.length) { out[el.tagName] = vals.join(', '); return; }
+    }
+    kids.forEach(walk);
+  };
+  walk(doc.documentElement);
+  return out;
+}
+async function inspectPdf(f) {
+  await need('pdflib');
+  const flat = await readMeta(f), bytes = new Uint8Array(await f.arrayBuffer());
+  const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
+  const { PDFName, PDFDict, PDFRawStream, PDFStream, PDFArray } = PDFLib, ctx = doc.context, N = PDFName.of, cat = doc.catalog;
+  const str = v => v?.decodeText?.() ?? v?.asString?.() ?? v?.toString?.().replace(/^\//, '') ?? null;
+  // every key in the document info, including custom ones apps add
+  const info = {}, infoDict = ctx.lookup(ctx.trailerInfo.Info);
+  if (infoDict instanceof PDFDict) for (const [k, v] of infoDict.entries()) { const key = k.toString().slice(1); let val = str(ctx.lookup(v) || v); if (/Date$/.test(key) && /^D:/.test(val || '')) { const d = PDFLib.PDFString?.of?.(val)?.decodeDate?.(); val = d && !isNaN(d) ? d : val; } info[{ CreationDate: 'Created', ModDate: 'Modified', Creator: 'Made with', Producer: 'Converted to PDF by', Trapped: 'Trapped (print prep)' }[key] || key] = val; }
+  // XMP, fonts, pictures and attachments, from the objects themselves
+  let xmpText = null;
+  const fonts = new Map(), pics = [];
+  for (const [, obj] of ctx.enumerateIndirectObjects()) {
+    const dict = obj instanceof PDFDict ? obj : obj instanceof PDFRawStream || obj instanceof PDFStream ? obj.dict : null;
+    if (!dict) continue;
+    const type = dict.get(N('Type'))?.toString(), sub = dict.get(N('Subtype'))?.toString();
+    if (type === '/Metadata' && sub === '/XML' && !xmpText) { try { xmpText = new TextDecoder().decode(PDFLib.decodePDFRawStream ? PDFLib.decodePDFRawStream(obj).decode() : obj.getContents()); } catch { try { xmpText = new TextDecoder().decode(obj.getContents()); } catch { /* compressed oddly */ } } }
+    if (type === '/Font' && dict.get(N('BaseFont'))) {
+      const name = dict.get(N('BaseFont')).toString().slice(1).replace(/^[A-Z]{6}\+/, ''), fd = ctx.lookup(dict.get(N('FontDescriptor')));
+      const embedded = fd instanceof PDFDict && ['FontFile', 'FontFile2', 'FontFile3'].some(k => fd.has(N(k)));
+      if (!fonts.has(name) || embedded) fonts.set(name, `${(sub || '').slice(1)}${embedded ? ', embedded' : ', not embedded'}`);
+    }
+    if (sub === '/Image' && dict.get(N('Width'))) pics.push(`${dict.get(N('Width'))} × ${dict.get(N('Height'))}`);
+  }
+  const annots = {};
+  let links = 0;
+  for (const page of doc.getPages()) {
+    const arr = page.node.lookup(N('Annots'));
+    if (!(arr instanceof PDFArray)) continue;
+    for (const r of arr.asArray()) { const t = ctx.lookup(r)?.get?.(N('Subtype'))?.toString().slice(1) || 'Other'; if (t === 'Link') links++; else annots[t] = (annots[t] || 0) + 1; }
+  }
+  const names = ctx.lookup(cat.get(N('Names'))), files = [], scripts = [];
+  const leafNames = (tree, into) => { // a name tree's entries, as [name, value] pairs
+    if (!(tree instanceof PDFDict)) return;
+    const pairs = ctx.lookup(tree.get(N('Names')));
+    if (pairs instanceof PDFArray) for (let i = 0; i < pairs.size(); i += 2) into.push([str(ctx.lookup(pairs.get(i))), ctx.lookup(pairs.get(i + 1))]);
+    const kids = ctx.lookup(tree.get(N('Kids')));
+    if (kids instanceof PDFArray) kids.asArray().forEach(k => leafNames(ctx.lookup(k), into));
+  };
+  if (names instanceof PDFDict) { leafNames(ctx.lookup(names.get(N('EmbeddedFiles'))), files); leafNames(ctx.lookup(names.get(N('JavaScript'))), scripts); }
+  const outline = ctx.lookup(cat.get(N('Outlines'))), ocp = ctx.lookup(cat.get(N('OCProperties')));
+  const layers = ocp instanceof PDFDict ? (ctx.lookup(ocp.get(N('OCGs')))?.asArray?.() || []).map(r => str(ctx.lookup(r)?.get?.(N('Name')))).filter(Boolean) : [];
+  const head = new TextDecoder('latin1').decode(bytes.slice(0, 1200));
+  const findings = [];
+  if (info.Author) findings.push(['warn', `Author: ${info.Author}`]);
+  if (files.length) findings.push(['warn', `${plural(files.length, 'attached file')}`]);
+  if (scripts.length || cat.has(N('OpenAction'))) findings.push(['warn', 'Contains JavaScript or an action that runs on opening']);
+  if (Object.keys(annots).length) findings.push(['warn', `${plural(Object.values(annots).reduce((a, b) => a + b, 0), 'comment or mark')}`]);
+  if (!findings.length) findings.push(['ok', 'No author, attachments, scripts or comments']);
+  const xmp = xmpText ? xmpPairs(xmpText) : {};
+  return {
+    kind: 'pdf', findings, xmpText,
+    sections: {
+      File: { Name: f.name, Size: kb(f.size), 'Last changed on this device': f.lastModified ? new Date(f.lastModified) : null, 'PDF version': flat['PDF version'], 'Fast web view (linearized)': /\/Linearized/.test(head) },
+      'Document details': info,
+      'XMP (extended details)': Object.fromEntries(Object.entries(xmp).filter(([k]) => /^(dc|xmp|pdf|xmpMM|photoshop|pdfx|xmpRights):/.test(k)).slice(0, 40)),
+      Structure: { Pages: flat.Pages, 'Page sizes': flat['Page sizes'], Encrypted: flat.Encrypted, 'Tagged for accessibility': flat.Tagged, 'Form fields': flat['Form fields'], Bookmarks: outline instanceof PDFDict ? 'Yes' : 'No', Layers: layers, Links: links },
+      Fonts: Object.fromEntries([...fonts].slice(0, 60)),
+      Pictures: pics.length ? { Count: pics.length, Sizes: [...new Set(pics)].slice(0, 12) } : null,
+      Annotations: annots,
+      Attachments: Object.fromEntries(files.map(([n, spec]) => { const ef = ctx.lookup(spec?.get?.(N('EF'))), st = ctx.lookup(ef?.get?.(N('F'))); const size = ctx.lookup(st?.dict?.get?.(N('Params')))?.get?.(N('Size')); return [n || 'Unnamed', size ? kb(+size.toString()) : 'attached']; })),
+      JavaScript: scripts.length ? Object.fromEntries(scripts.map(([n]) => [n || 'Script', 'Runs inside the PDF viewer'])) : null,
+    },
+    raw: { XMP: xmp },
+  };
+}
+async function inspectImage(f) {
+  await need('exifr');
+  const opts = { tiff: true, ifd0: true, ifd1: false, exif: true, gps: true, interop: false, xmp: true, iptc: true, icc: true, jfif: true, ihdr: true, makerNote: false, userComment: true, translateValues: true, reviveValues: true, sanitize: true, mergeOutput: false };
+  const [all, gps, bmp] = await Promise.all([exifr.parse(f, opts).catch(() => null), exifr.gps(f).catch(() => null), decodeImage(f).catch(() => null)]);
+  const d = all || {}, ifd0 = d.ifd0 || {}, exif = d.exif || {}, g = d.gps || {};
+  const findings = [];
+  if (gps?.latitude != null) findings.push(['warn', 'Shows where it was taken']);
+  if (ifd0.Make || ifd0.Model) findings.push(['warn', `Names the camera: ${[ifd0.Make, ifd0.Model].filter(Boolean).join(' ')}`]);
+  if (ifd0.Artist || d.iptc?.Byline || d.xmp?.creator) findings.push(['warn', 'Names a person']);
+  if (exif.DateTimeOriginal) findings.push(['warn', 'Says when it was taken']);
+  if (!findings.length) findings.push(['ok', 'No location, camera or personal details']);
+  const fmtExp = t => t ? (t >= 1 ? `${t} s` : `1/${Math.round(1 / t)} s`) : null;
+  return {
+    kind: 'image', findings,
+    Location: gps?.latitude != null ? { latitude: gps.latitude, longitude: gps.longitude, Latitude: gps.latitude.toFixed(6), Longitude: gps.longitude.toFixed(6), Altitude: g.GPSAltitude != null ? `${Math.round(g.GPSAltitude)} m` : null,
+      Direction: g.GPSImgDirection != null ? `${Math.round(g.GPSImgDirection)}°` : null, Speed: g.GPSSpeed ?? null, 'GPS time': g.GPSDateStamp ? `${g.GPSDateStamp} ${Array.isArray(g.GPSTimeStamp) ? g.GPSTimeStamp.join(':') : g.GPSTimeStamp || ''} UTC` : null } : null,
+    sections: {
+      File: { Name: f.name, Size: kb(f.size), Type: f.type || f.name.split('.').pop().toUpperCase(), Dimensions: bmp ? `${bmp.width} × ${bmp.height} px (${(bmp.width * bmp.height / 1e6).toFixed(1)} MP)` : null, 'Last changed on this device': f.lastModified ? new Date(f.lastModified) : null },
+      Camera: { Make: ifd0.Make, Model: ifd0.Model, Lens: exif.LensModel || exif.LensMake, 'Body serial number': exif.BodySerialNumber, 'Lens serial number': exif.LensSerialNumber },
+      'How it was taken': { Exposure: fmtExp(exif.ExposureTime), Aperture: exif.FNumber ? `f/${exif.FNumber}` : null, ISO: exif.ISO, 'Focal length': exif.FocalLength ? `${exif.FocalLength} mm${exif.FocalLengthIn35mmFormat ? ` (${exif.FocalLengthIn35mmFormat} mm full-frame)` : ''}` : null,
+        Flash: exif.Flash, 'White balance': exif.WhiteBalance, 'Exposure mode': exif.ExposureProgram, Metering: exif.MeteringMode, 'Scene type': exif.SceneCaptureType, Orientation: ifd0.Orientation },
+      Dates: { Taken: exif.DateTimeOriginal, Digitized: exif.CreateDate, Modified: ifd0.ModifyDate, 'Time zone': exif.OffsetTimeOriginal },
+      'Software and author': { Software: ifd0.Software, Artist: ifd0.Artist, Copyright: ifd0.Copyright, 'Edited with': d.xmp?.CreatorTool, Creator: d.xmp?.creator, Caption: d.iptc?.Caption || ifd0.ImageDescription, Keywords: d.iptc?.Keywords, 'Comment': exif.UserComment },
+      'Colour profile': d.icc ? { Profile: d.icc.ProfileDescription, 'Colour space': d.icc.ColorSpaceData, Made: d.icc.ProfileCreator } : null,
+    },
+    raw: { EXIF: { ...ifd0, ...exif }, GPS: g, XMP: d.xmp || {}, IPTC: d.iptc || {}, 'Colour profile (ICC)': d.icc || {}, 'PNG header': d.ihdr || {}, JFIF: d.jfif || {} },
   };
 }

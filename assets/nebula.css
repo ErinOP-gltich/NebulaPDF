@@ -1026,3 +1026,29 @@ button, a, label, .drop, .card { -webkit-tap-highlight-color: transparent; touch
   @view-transition { navigation: auto; } /* moving between Home, Studio, Privacy and About cross-fades instead of flashing */
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
 }
+
+/* ---------- View metadata ---------- */
+.mt { display: grid; gap: 14px; }
+.mt-flags { display: flex; flex-wrap: wrap; gap: 8px; }
+.mt-flag { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--r-full); font-size: .84rem; border: 1px solid var(--line-2); background: var(--surface); }
+.mt-flag .ic { width: 15px; height: 15px; }
+.mt-flag.warn { border-color: color-mix(in srgb, var(--rose) 45%, transparent); color: var(--text); }
+.mt-flag.warn .ic { color: var(--rose); }
+.mt-flag.ok .ic { color: var(--teal); }
+.mt-sec { display: grid; gap: 10px; }
+.mt-sec h3 { display: flex; align-items: center; gap: 9px; margin: 0; font: 600 .98rem/1.3 var(--f-body); }
+.mt-sec h3 .ic { width: 18px; height: 18px; color: var(--gold); }
+.mt-loc { padding: 16px; border-radius: var(--r-l); border: 1px solid color-mix(in srgb, var(--rose) 45%, transparent); background: color-mix(in srgb, var(--rose) 7%, transparent); }
+.mt-loc h3 .ic { color: var(--rose); }
+.mt-where { margin: 0; font-size: 1.15rem; }
+.mt-raw { border: 1px solid var(--line); border-radius: var(--r-m); padding: 0 12px; }
+.mt-raw summary { display: flex; align-items: center; gap: 9px; padding: 11px 0; cursor: pointer; font-weight: 500; list-style: none; }
+.mt-raw summary::-webkit-details-marker { display: none; }
+.mt-raw summary .ic { width: 16px; height: 16px; color: var(--muted); }
+.mt-raw summary .mono { margin-left: auto; font-size: .74rem; color: var(--muted); }
+.mt-raw[open] { padding-bottom: 12px; }
+.mt-pre { max-height: 320px; overflow: auto; margin: 0; padding: 12px; border-radius: var(--r-s); background: var(--surface); font: .74rem/1.5 var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* the tools' filter bar stays under the header while you browse the tools, and fades where it scrolls */
+.chips { position: sticky; top: calc(54px + env(safe-area-inset-top)); z-index: 20; padding-top: 12px; margin-top: -10px; background: var(--bg);
+  -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); }
