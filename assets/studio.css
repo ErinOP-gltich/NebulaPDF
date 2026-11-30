@@ -335,11 +335,36 @@ body[data-tool="redact"] .st-card { cursor: crosshair; }
 [data-theme="light"] .st-body::before { opacity: .8; }
 
 /* cards: tilt toward the pointer with a glare, selected pages glow */
-.st-slot { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .35s var(--ease-out); transform-style: preserve-3d; }
+.st-slot { transform: perspective(800px) translateY(var(--lift, 0px)) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .35s var(--ease-out); transform-style: preserve-3d; }
+.st-card:hover { --lift: -6px; }
+.st-card:hover .st-sheet { box-shadow: 0 0 0 1px var(--text-2), 0 22px 34px -18px rgb(0 0 0 / .7); }
 .st-sheet::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgb(255 255 255 / .55), transparent 55%); mix-blend-mode: soft-light; }
 .st-card:hover .st-sheet::after { opacity: 1; }
-.st-card.on .st-sheet { animation: st-glow 2.4s ease-in-out infinite; }
-@keyframes st-glow { 50% { box-shadow: 0 0 0 2.5px var(--gold), 0 0 26px 2px color-mix(in srgb, var(--gold) 45%, transparent), var(--sh-3); } }
+.st-card.on .st-sheet { animation: st-holo 4s linear infinite; }
+/* selected pages shimmer through the nebula's colours (smoothly where @property is supported, in steps elsewhere) */
+@property --hue { syntax: '<number>'; inherits: false; initial-value: 40; }
+@keyframes st-holo { 0% { --hue: 350; } 33% { --hue: 40; } 66% { --hue: 172; } 100% { --hue: 350; } }
+.st-card.on .st-sheet { box-shadow: 0 0 0 2.5px hsl(var(--hue, 40) 95% 64%), 0 0 26px 2px hsl(var(--hue, 40) 95% 60% / .45), var(--sh-3); }
+
+/* a field of faint stars drifting behind the workspace */
+.st-body::after {
+  content: ''; position: fixed; inset: -340px 0 0; z-index: -1; pointer-events: none; opacity: .55;
+  background-image: radial-gradient(1.2px 1.2px at 12% 18%, rgb(255 255 255 / .7), transparent), radial-gradient(1px 1px at 68% 42%, rgb(255 255 255 / .5), transparent),
+    radial-gradient(1.4px 1.4px at 38% 76%, rgb(255 214 160 / .6), transparent), radial-gradient(1px 1px at 86% 88%, rgb(160 240 232 / .55), transparent), radial-gradient(1px 1px at 24% 54%, rgb(255 255 255 / .4), transparent);
+  background-size: 340px 340px; animation: st-drift 80s linear infinite;
+}
+[data-theme="light"] .st-body::after { opacity: .35; filter: invert(1); }
+@keyframes st-drift { to { transform: translateY(340px); } }
+
+/* the timeline: the newest step slides in, the current one breathes */
+.st-step.fresh { animation: st-fresh .7s var(--ease-out); }
+@keyframes st-fresh { from { opacity: 0; transform: translateX(26px) scale(.9); box-shadow: 0 0 0 6px color-mix(in srgb, var(--gold) 40%, transparent); } }
+.st-step.now { animation: st-now 2.6s ease-in-out infinite; }
+.st-step.fresh.now { animation: st-fresh .7s var(--ease-out), st-now 2.6s ease-in-out .7s infinite; }
+@keyframes st-now { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 22%, transparent); } }
+.st-tool.on .ic { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gold) 70%, transparent)); }
+.st-busy { background: linear-gradient(100deg, var(--text) 40%, color-mix(in srgb, var(--gold) 55%, var(--text)) 50%, var(--text) 60%); background-size: 300% 100%; animation: st-busy 1.6s linear infinite; }
+@keyframes st-busy { from { background-position: 100% 0; } to { background-position: -200% 0; } }
 .st-fx { position: absolute; inset: 0; pointer-events: none; z-index: 6; }
 .st-main { position: relative; }
 .st-tool:active .ic { animation: st-wiggle .5s var(--ease-out); }
@@ -355,7 +380,8 @@ body[data-tool="redact"] .st-card { cursor: crosshair; }
 .st-confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 130; pointer-events: none; }
 
 /* off switches */
-.calm .st-body::before, .calm .st-card.on .st-sheet, .lite .st-body::before { animation: none; }
+.calm .st-body::before, .calm .st-body::after, .calm .st-card.on .st-sheet, .calm .st-step, .calm .st-busy, .lite .st-body::before, .lite .st-body::after, .lite .st-step.now, .lite .st-busy { animation: none; }
+.lite .st-body::after { display: none; }
 /* without motion the demo shows its finished state: turned, moved, stamped, numbered and checked */
 :is(.calm, .lite) .st-demo * { animation: none !important; }
 :is(.calm, .lite) .st-demo .dm-pg-3 { transform: rotate(90deg) scale(.76); }
@@ -366,7 +392,7 @@ body[data-tool="redact"] .st-card { cursor: crosshair; }
 :is(.calm, .lite) .st-demo .dm-time span { border-color: var(--gold); color: var(--text); }
 .lite .st-sheet::after { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .st-body::before, .st-card.on .st-sheet, .st-scanning .st-main::after { animation: none; }
+  .st-body::before, .st-body::after, .st-card.on .st-sheet, .st-scanning .st-main::after, .st-step, .st-busy { animation: none; }
   .st-demo * { animation: none !important; }
   .st-demo .dm-pg-3 { transform: rotate(90deg) scale(.76); } .st-demo .dm-pg-6 { transform: translate(calc(var(--sx) * -1), calc(var(--sy) * -1)); } .st-demo .dm-pg-1 { transform: translate(var(--sx), var(--sy)); }
   .st-demo :is(.dm-wm, .dm-no) { opacity: 1; } .st-demo .dm-red { width: 62%; } .st-demo .dm-time span { border-color: var(--gold); color: var(--text); }

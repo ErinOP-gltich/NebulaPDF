@@ -15,12 +15,19 @@ const store2 = { get: k => { try { return localStorage.getItem(k); } catch { ret
 const enginePref = () => store2.get('nebula-ai') === 'cloud' ? 'cloud' : 'device';
 async function cloudReady() {
   if (AI.cloud === null) {
-    try { const r = await fetch('/api/ai', { cache: 'no-store' }); AI.cloud = r.ok && !!(await r.json()).ready; }
-    catch { AI.cloud = false; }
+    let known = null;
+    try { known = sessionStorage.getItem('nebula-cloud'); } catch { /* storage blocked */ }
+    if (known !== null) AI.cloud = known === '1'; // asked once per visit, not on every page
+    else {
+      try { const r = await fetch('/api/ai', { cache: 'no-store' }); AI.cloud = r.ok && !!(await r.json()).ready; }
+      catch { AI.cloud = false; }
+      try { sessionStorage.setItem('nebula-cloud', AI.cloud ? '1' : '0'); } catch { /* storage blocked */ }
+    }
   }
   return AI.cloud;
 }
-cloudReady().then(ok => document.documentElement.classList.toggle('cloud-ready', ok)); // hides the "coming soon" tags once a key is set
+// hides the "coming soon" tags once a key is set; asked when the page is idle, so it never competes with the first paint
+(window.requestIdleCallback || setTimeout)(() => cloudReady().then(ok => document.documentElement.classList.toggle('cloud-ready', ok)), { timeout: 3000 });
 const ENGINE = `<div class="engine" id="o-engine-box">
   <div class="seg" role="group" aria-label="Where the AI runs" id="o-engine">
     <button type="button" class="seg-btn" data-k="device" onclick="pickEngine(this)">${icon('shield-check')}On this device</button>

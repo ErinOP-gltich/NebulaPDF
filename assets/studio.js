@@ -78,10 +78,29 @@ function commit(edit, label, pageKey) {
   S.edits.push(Object.assign(edit, { label, key: pageKey ?? (cur.pages[0] ? keyOf(cur.pages[0]) : '0:0'), time: Date.now() }));
   S.at = S.edits.length;
   refresh();
+  fxFor(edit);
 }
 function go(n) {
+  const from = S.at;
   S.at = Math.max(0, Math.min(S.edits.length, n));
   refresh();
+  if (S.at !== from && !calm() && !LITE) { // a quick rewind (or fast-forward) swish across the board
+    const d = Math.sign(S.at - from);
+    $('st-board').animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-d * 16}px) skewX(${d * 2.5}deg)`, opacity: .55, offset: .35 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2, .8, .2, 1)' });
+  }
+}
+// What a change looks like as it lands: a stamp thumping across every page, or an ink pulse on the page you marked.
+function fxFor(e) {
+  if (calm() || LITE) return;
+  const cards = [...$('st-board').children];
+  if (e.t === 'wm' || e.t === 'nums' || e.t === 'clean') cards.forEach((c, i) => c.querySelector('.st-sheet')?.animate(
+    [{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.07)', filter: 'brightness(1.3)', offset: .3 }, { transform: 'scale(.97)', offset: .65 }, { transform: 'scale(1)', filter: 'brightness(1)' }],
+    { duration: 560, delay: Math.min(i, 24) * 38, easing: 'cubic-bezier(.2, .8, .2, 1)' }));
+  if (e.t === 'mark' || e.t === 'remark') {
+    const ids = new Set((e.marks || [e.mark]).map(m => m.page));
+    cards.filter(c => ids.has(c.dataset.id)).forEach(c => c.querySelector('.st-sheet')?.animate(
+      [{ boxShadow: '0 0 0 0 rgb(255 90 110 / .85)' }, { boxShadow: '0 0 0 22px rgb(255 90 110 / 0)' }], { duration: 700, easing: 'ease-out' }));
+  }
 }
 function refresh() {
   cur = stateAt(S.at);
@@ -801,11 +820,13 @@ function repeatMark(id) {
 
 /* ---------- the timeline ---------- */
 function drawTimeline() {
+  const grew = S.edits.length > (drawTimeline.n ?? 0) && S.at === S.edits.length;
   Object.assign(drawTimeline, { at: S.at, n: S.edits.length });
   const steps = [{ label: `Opened ${S.files[0]?.name || ''}`, key: '0:0' }, ...S.edits];
   $('st-time').innerHTML = `<span class="label st-time-label">Timeline</span><ol class="st-steps">${steps.map((e, k) => `<li><button type="button" class="st-step${k === S.at ? ' now' : ''}${k > S.at ? ' undone' : ''}" data-step="${k}" aria-current="${k === S.at ? 'step' : 'false'}" title="${esc(e.label)}">
       <span class="st-step-pic">${thumbs.has(e.key) ? `<img src="${thumbs.get(e.key)}" alt="">` : ''}</span><span class="st-step-text"><b>${k ? `${k}.` : ''} ${esc(e.label)}</b></span></button></li>`).join('')}</ol>`;
   const ol = $('st-time').querySelector('.st-steps'), now = ol.querySelector('.now');
+  if (grew && S.edits.length) now?.classList.add('fresh'); // the newest step slides in
   if (now) ol.scrollTo({ left: now.offsetLeft - ol.clientWidth / 2 + now.offsetWidth / 2, behavior: calm() ? 'auto' : 'smooth' }); // not scrollIntoView: that scrolls the page too
 }
 function timelineWire() {
