@@ -142,6 +142,18 @@ async function upscale4(src, done, share) {
   return out;
 }
 
+// Enlarge a picture 2×, 4× or 8× with the AI model (used by the upscaler and the enhancer).
+async function aiEnlarge(b, scale) {
+  const gpu = await hasWebGPU();
+  // keep the result under about 36 megapixels, and the work reasonable (the CPU is around 8× slower than a GPU)
+  const maxIn = Math.min(Math.floor(Math.sqrt(36e6 / (scale * scale))), gpu ? 1200 : 400);
+  const k = Math.min(1, maxIn / Math.max(b.width, b.height)), src = resample(b, Math.round(b.width * k), Math.round(b.height * k));
+  if (k < 1) showToast(`Large image: working from a ${src.width} × ${src.height} copy${gpu ? '' : ' (this browser has no WebGPU, so the AI runs on the slower CPU)'}.`);
+  const done = { n: 0 }, x4 = await upscale4(src, done, Math.ceil(src.width / 128) * Math.ceil(src.height / 128));
+  // one AI pass at 4×; 2× is that result scaled down (sharper than a 2× model), 8× is it scaled up smoothly
+  return { src, cur: scale === 4 ? x4 : scale === 2 ? resample(x4, src.width * 2, src.height * 2) : canvasOf(x4, src.width * 8, src.height * 8) };
+}
+
 /* ---------- enhancement: classic image processing, no model ---------- */
 // Box blur of radius r on one channel array (two passes of a running sum).
 function boxBlur(src, w, h, r) {
@@ -469,14 +481,7 @@ Object.assign(TOOLS, {
     options: () => row(sel('o-scale', 'Enlarge', [['2', '2×'], ['4', '4×'], ['8', '8× (4× AI, then smooth 2×)']]), sel('o-fmt', 'Save as', [['png', 'PNG'], ['jpeg', 'JPG'], ['webp', 'WebP']])) +
       `<div id="o-out"></div>` + hint('Uses Swin2SR, an open-source super-resolution model trained on real photos (54 MB with a GPU, 19 MB without, downloaded once). It works through the picture in small tiles: a few seconds per tile with a GPU (WebGPU), much longer without one.'),
     async run([f]) {
-      const b = await decodeImage(f), scale = +val('o-scale'), gpu = await hasWebGPU();
-      // keep the result under about 36 megapixels, and the work reasonable (the CPU is around 8× slower than a GPU)
-      const maxIn = Math.min(Math.floor(Math.sqrt(36e6 / (scale * scale))), gpu ? 1200 : 400);
-      const k = Math.min(1, maxIn / Math.max(b.width, b.height)), src = resample(b, Math.round(b.width * k), Math.round(b.height * k));
-      if (k < 1) showToast(`Large image: working from a ${src.width} × ${src.height} copy${gpu ? '' : ' (this browser has no WebGPU, so the AI runs on the slower CPU)'}.`);
-      const done = { n: 0 }, x4 = await upscale4(src, done, Math.ceil(src.width / 128) * Math.ceil(src.height / 128));
-      // one AI pass at 4×; 2× is that result scaled down (sharper than a 2× model), 8× is it scaled up smoothly
-      const cur = scale === 4 ? x4 : scale === 2 ? resample(x4, src.width * 2, src.height * 2) : canvasOf(x4, src.width * 8, src.height * 8);
+      const scale = +val('o-scale'), { src, cur } = await aiEnlarge(await decodeImage(f), scale);
       const preview = resample(src, Math.min(cur.width, 1600), Math.min(cur.width, 1600) * src.height / src.width);
       $('o-out').replaceChildren(compareView(preview, resample(cur, preview.width, preview.height)));
       saveImage(await encodeImage(cur, `image/${val('o-fmt')}`, .92), f, `-${scale}x`);
@@ -484,14 +489,15 @@ Object.assign(TOOLS, {
     },
   },
   enhance: {
-    group: 'image', also: ['ai'], name: 'Image enhancer', icon: 'enhance', keys: 'enhance improve fix photo brightness contrast sharpen denoise noise colour color auto correct old ai',
-    desc: 'Fix dull, dark or noisy photos in one click, then fine-tune light, colour and sharpness.', wide: true,
+    group: 'image', also: ['ai'], name: 'Image enhancer', icon: 'enhance', keys: 'enhance upscale enlarge bigger resolution improve fix photo brightness contrast sharpen denoise noise colour color auto correct old ai',
+    desc: 'Fix dull, dark or noisy photos in one click, fine-tune light, colour and sharpness, and enlarge them 2× or 4× with AI.', wide: true,
     accept: IMG, drop: 'Drop a photo here', note: 'JPG, PNG, WebP, HEIC…', btn: 'Save image', ai: 'device',
     options: () => `<div class="row" id="o-presets" role="group" aria-label="Looks">${[['none', 'Natural'], ['vivid', 'Vivid'], ['warm', 'Warm'], ['cool', 'Cool'], ['bw', 'Black & white'], ['doc', 'Document scan'], ['old', 'Old photo']].map(([k, l]) => `<button type="button" class="chip" data-p="${k}" aria-pressed="${k === 'none'}">${l}</button>`).join('')}<input type="hidden" id="o-preset-k" value="none"></div>
       ${check('o-auto', 'Automatic levels and colour balance')}
       <div class="sliders">${ENHANCE_SLIDERS.map(([k, label, min, max]) => `<label class="field"><span class="field-label">${label} <b class="mono" id="o-${k}-v">0</b></span><input id="o-${k}" type="range" min="${min}" max="${max}" value="0"></label>`).join('')}</div>
       <div class="row"><button type="button" class="chip" id="o-reset">${icon('rotate-cw')}Reset</button></div>
-      <div id="o-out"></div>${hint('Classic image processing, applied on your device. It makes photos clearer and better balanced; it does not redraw faces or invent detail.')}`,
+      ${sel('o-enlarge', 'Enlarge when saving', [['1', 'Keep the size'], ['2', '2× larger, with AI upscaling'], ['4', '4× larger, with AI upscaling']])}
+      <div id="o-out"></div>${hint('Light, colour and sharpness use classic image processing on your device and don’t invent detail. Enlarging uses the same AI model as the AI image upscaler (Swin2SR, downloaded once), which adds real detail.')}`,
     async ready([f]) {
       const b = await decodeImage(f), small = resample(b, Math.min(b.width, 900), Math.min(b.width, 900) * b.height / b.width);
       let queued = false;
@@ -521,9 +527,11 @@ Object.assign(TOOLS, {
     },
     async run([f]) {
       progress('Enhancing');
-      const out = enhance(canvasOf(await decodeImage(f)), enhanceSettings());
-      saveImage(await encodeImage(out, outType(f, 'same'), .92), f, '-enhanced');
-      return 'Enhanced image saved';
+      let out = enhance(canvasOf(await decodeImage(f)), enhanceSettings());
+      const scale = +($('o-enlarge')?.value || 1);
+      if (scale > 1) out = (await aiEnlarge(out, scale)).cur;
+      saveImage(await encodeImage(out, outType(f, 'same'), .92), f, scale > 1 ? `-enhanced-${scale}x` : '-enhanced');
+      return scale > 1 ? `Enhanced and enlarged to ${out.width} × ${out.height}` : 'Enhanced image saved';
     },
   },
 });

@@ -249,9 +249,10 @@ function drawBoard(animate = true) {
   const st = shown(), board = $('st-board');
   const old = new Map([...board.children].map(el => [el.dataset.id, el]));
   const before = animate && !calm() ? new Map([...old].map(([id, el]) => [id, el.getBoundingClientRect()])) : null;
+  let born = 0;
   st.pages.forEach((p, i) => {
     let el = old.get(p.id);
-    if (!el) { el = makeCard(p); el.classList.add('st-new'); }
+    if (!el) { el = makeCard(p); el.classList.add('st-new'); el.style.setProperty('--d', `${Math.min(born++, 14) * 45}ms`); }
     old.delete(p.id);
     if (board.children[i] !== el) board.insertBefore(el, board.children[i] || null);
     const key = keyOf(p), img = el.querySelector('.st-img');
@@ -280,7 +281,7 @@ function drawBoard(animate = true) {
     el.setAttribute('aria-label', `Page ${i + 1}${p.rot ? `, turned ${p.rot}°` : ''}${on ? ', selected' : ''}`);
     el.tabIndex = (S.focus ?? st.pages[0]?.id) === p.id ? 0 : -1;
   });
-  old.forEach(el => { seen.unobserve(el); el.remove(); });
+  old.forEach(el => { seen.unobserve(el); flyOut(el, before?.get(el.dataset.id)); });
   board.classList.toggle('peeking', S.peek !== null);
   if (!before) return;
   // FLIP: cards that moved slide from where they were
@@ -291,6 +292,85 @@ function drawBoard(animate = true) {
     if (!dx && !dy) continue;
     el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.16, 1, .3, 1)' });
   }
+}
+
+// A deleted page leaves with a flourish: it's lifted out of the grid (so the others can slide into its place at
+// once) and tumbles away. Without motion it just goes.
+function flyOut(el, rect) {
+  if (!rect || calm()) return el.remove();
+  const host = $('st-fx'), h = host.getBoundingClientRect();
+  Object.assign(el.style, { position: 'absolute', left: `${rect.left - h.left}px`, top: `${rect.top - h.top}px`, width: `${rect.width}px`, margin: 0 });
+  el.classList.remove('st-new');
+  host.append(el);
+  const spin = (Math.random() - .5) * 50;
+  el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${spin * 2}px, -60px) rotate(${spin}deg) scale(.4)`, opacity: 0, filter: 'blur(2px)' }],
+    { duration: 520, easing: 'cubic-bezier(.5, 0, .75, 0)' }).finished.then(() => el.remove(), () => el.remove());
+}
+
+/* the wild bits: cards tilt toward the pointer, a scan sweeps the board, confetti for a download */
+const FX = !LITE && matchMedia('(pointer: fine)').matches;
+function tiltWire() {
+  if (!FX) return;
+  const board = $('st-board');
+  let last = null, raf = 0, ev = null;
+  board.addEventListener('pointermove', e => {
+    ev = e;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const card = calm() || document.body.classList.contains('st-dragging') ? null : ev.target.closest?.('.st-card');
+      if (last && last !== card) { last.style.removeProperty('--rx'); last.style.removeProperty('--ry'); }
+      last = card;
+      if (!card) return;
+      const r = card.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+      card.style.setProperty('--rx', `${((.5 - y) * 14).toFixed(2)}deg`);
+      card.style.setProperty('--ry', `${((x - .5) * 16).toFixed(2)}deg`);
+      card.style.setProperty('--gx', `${(x * 100).toFixed(1)}%`);
+      card.style.setProperty('--gy', `${(y * 100).toFixed(1)}%`);
+    });
+  }, { passive: true });
+  board.addEventListener('pointerleave', () => { last?.style.removeProperty('--rx'); last?.style.removeProperty('--ry'); last = null; });
+}
+function confetti(from) {
+  if (calm()) return;
+  const c = Object.assign(document.createElement('canvas'), { className: 'st-confetti' }), ctx = c.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2);
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+  ctx.scale(dpr, dpr);
+  document.body.append(c);
+  const r = from?.getBoundingClientRect() || { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+  const ox = r.left + r.width / 2, oy = r.top + r.height / 2, colors = ['#FF5A6E', '#FFB547', '#2FE0D0', '#9B8CFF', '#EEF0F7'];
+  const bits = Array.from({ length: LITE ? 50 : 140 }, () => {
+    const a = Math.PI + Math.random() * Math.PI * .9 - .05, v = 6 + Math.random() * 10;
+    return { x: ox, y: oy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, w: 4 + Math.random() * 6, h: 6 + Math.random() * 9, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: colors[Math.random() * colors.length | 0] };
+  });
+  const t0 = performance.now();
+  const frame = t => {
+    const k = (t - t0) / 1800;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.globalAlpha = Math.max(0, 1 - k * k);
+    for (const b of bits) {
+      b.vy += .32; b.vx *= .985; b.x += b.vx; b.y += b.vy; b.r += b.vr;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h * Math.abs(Math.cos(b.r * 2))); ctx.restore();
+    }
+    if (k < 1) requestAnimationFrame(frame); else c.remove();
+  };
+  requestAnimationFrame(frame);
+}
+// The landing's ring of pages: they orbit, and the whole ring leans toward the pointer.
+function orbitWire() {
+  const ring = document.querySelector('.st-ring'), n = LITE ? 6 : 9, tints = ['#FF5A6E', '#FFB547', '#2FE0D0', '#9B8CFF', '#5AB4FF', '#6EE7A1'];
+  ring.innerHTML = Array.from({ length: n }, (_, i) => `<div class="st-mini" style="--a:${i * 360 / n}deg;--t:${tints[i % tints.length]};--k:${i}"><i></i><b></b><b></b><b></b><b></b><b></b><b style="width:46%"></b></div>`).join('');
+  const tilt = document.querySelector('.st-orbit-tilt');
+  if (!FX) return;
+  let raf = 0;
+  $('st-empty').addEventListener('pointermove', e => {
+    if (raf || calm()) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      tilt.style.setProperty('--px', ((e.clientX / innerWidth) - .5).toFixed(3));
+      tilt.style.setProperty('--py', ((e.clientY / innerHeight) - .5).toFixed(3));
+    });
+  }, { passive: true });
 }
 
 /* selecting: click, Shift-click a run, Ctrl/Cmd-click one more */
@@ -350,7 +430,8 @@ function startDrag(ids, e) {
   const ghost = document.createElement('div');
   ghost.className = 'st-ghost';
   const first = cur.pages.find(p => p.id === ids[0]);
-  ghost.innerHTML = `${thumbs.has(keyOf(first)) ? `<img src="${thumbs.get(keyOf(first))}" alt="">` : ''}<b>${ids.length}</b>`;
+  const stack = ids.slice(0, 3).map(id => cur.pages.find(p => p.id === id)).reverse();
+  ghost.innerHTML = stack.map((p, k) => `<span class="st-ghost-pg" style="--k:${stack.length - 1 - k}">${thumbs.has(keyOf(p)) ? `<img src="${thumbs.get(keyOf(p))}" alt="">` : ''}</span>`).join('') + `<b>${ids.length}</b>`;
   if (ids.length < 2) ghost.querySelector('b').remove();
   document.body.append(ghost);
   const line = document.createElement('div');
@@ -803,6 +884,10 @@ async function buildPdf(st, { check = false } = {}) {
 
 /* ---------- leak check (unique to Nebula): what's in the file you're about to share ---------- */
 async function findLeaks() {
+  document.body.classList.add('st-scanning');
+  try { return await findLeaksIn(); } finally { document.body.classList.remove('st-scanning'); }
+}
+async function findLeaksIn() {
   const st = cur, doc = await buildPdf(st, { check: true }), bytes = await doc.save();
   const view = await openView(new File([bytes], 'check.pdf', { type: 'application/pdf' }));
   const found = [];
@@ -934,6 +1019,7 @@ async function download(o) {
     setLoading(false);
     S.saved = S.at;
     save(data, name);
+    confetti($('st-download'));
   } catch (e) {
     setLoading(false);
     showToast(e instanceof UserError ? e.message : `Download failed: ${e.message || e}`, true);
@@ -1054,6 +1140,8 @@ async function sampleFile() {
 function stHint(t) { $("st-hint").textContent = t; }
 function wire() {
   drawRail();
+  tiltWire();
+  orbitWire();
   timelineWire();
   const pickFile = () => $('st-file').click();
   $('st-drop').onclick = pickFile;

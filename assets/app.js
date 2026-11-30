@@ -9,6 +9,7 @@ const ORBITS = [[.5, .3, '255,90,110', -.35, 1.2], [.72, .28, '255,181,71', .22,
 const sky = (() => {
   const cv = $('sky'), ctx = cv.getContext('2d'), hero = cv.parentElement;
   let W = 0, H = 0, stars = [], pages = [], clouds = [], pull = 0, pullTo = 0, running = false, onScreen = true, comet = null;
+  let shocks = [], warp = 0, warpTo = 0, lastScroll = scrollY; // click the sky for a shockwave; scroll fast for warp speed
   const mouse = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 };
   const wellAt = () => { const r = $('well').getBoundingClientRect(), h = hero.getBoundingClientRect(); return { x: r.left - h.left + r.width / 2, y: r.top - h.top + r.height / 2 }; };
 
@@ -97,11 +98,26 @@ const sky = (() => {
         const dx = x - mouse.x, dy = y - mouse.y, d = Math.hypot(dx, dy) + .001;
         if (d < 260) { const push = Math.min(70, 3600 / d) * (1 - d / 260); x += dx / d * push; y += dy / d * push; }
       }
-      const tw = .55 + .45 * Math.sin(t * 1.7 + s.p), sz = s.z * 1.7 + .35;
+      for (const k of shocks) { // a shockwave: a ring that pushes the light outward as it passes
+        const age = t - k.t, r = age * 760, dx = x - k.x, dy = y - k.y, d = Math.hypot(dx, dy) + .001, gap = Math.abs(d - r);
+        if (gap < 90) { const push = (1 - gap / 90) * 46 * (1 - age / 1.6) * s.z; x += dx / d * push; y += dy / d * push; }
+      }
+      const tw = .55 + .45 * Math.sin(t * 1.7 + s.p), sz = s.z * 1.7 + .35, streak = Math.abs(warp) * s.z * 70;
       if (s.c !== col) ctx.fillStyle = col = s.c;
       ctx.globalAlpha = (.22 + s.z * .78) * tw;
-      ctx.fillRect(x, y, sz, sz);
+      if (streak > 1.5) ctx.fillRect(x, warp > 0 ? y : y - streak, sz * .8, streak + sz); // warp speed: stars stretch along the scroll
+      else ctx.fillRect(x, y, sz, sz);
     }
+    shocks = shocks.filter(k => t - k.t < 1.6);
+    for (const k of shocks) {
+      const age = t - k.t, a = (1 - age / 1.6) ** 2;
+      ctx.globalAlpha = a * .7;
+      ctx.strokeStyle = 'rgb(255,214,160)'; ctx.lineWidth = 2 + age * 6;
+      ctx.beginPath(); ctx.arc(k.x, k.y, age * 760, 0, 7); ctx.stroke();
+      ctx.globalAlpha = a * .35; ctx.strokeStyle = 'rgb(120,240,228)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(k.x, k.y, age * 560, 0, 7); ctx.stroke();
+    }
+    warp += (warpTo - warp) * .16; warpTo *= .86;
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     for (const p of pages) {
@@ -132,6 +148,13 @@ const sky = (() => {
   }
   hero.addEventListener('pointermove', e => { const r = hero.getBoundingClientRect(); mouse.tx = e.clientX - r.left; mouse.ty = e.clientY - r.top; if (mouse.x < -1000) { mouse.x = mouse.tx; mouse.y = mouse.ty; } });
   hero.addEventListener('pointerleave', () => { mouse.tx = mouse.ty = -1e4; mouse.x = mouse.y = -1e4; });
+  hero.addEventListener('pointerdown', e => {
+    if (calm() || e.target.closest('button, a, input, .well, .hero-kicker')) return;
+    const r = hero.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, a = Math.random() * 6.28;
+    shocks = [...shocks.slice(-2), { x, y, t: performance.now() / 1000 }];
+    comet = { x, y, vx: Math.cos(a) * 11, vy: Math.sin(a) * 11, life: 1 };
+  });
+  addEventListener('scroll', () => { const dy = scrollY - lastScroll; lastScroll = scrollY; if (onScreen && !calm()) warpTo = Math.max(-1, Math.min(1, dy / 45)); }, { passive: true });
   new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); }).observe(hero);
   // in light mode the nav turns to dark glass while it floats over the night sky
   new IntersectionObserver(([e]) => root.classList.toggle('nav-dark', e.isIntersecting), { rootMargin: '-30px 0px -92% 0px' }).observe(hero);
