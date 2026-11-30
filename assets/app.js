@@ -254,11 +254,16 @@ const card = (id, big = false) => { const t = TOOLS[id], n = String(Object.keys(
 const ids = Object.keys(TOOLS);
 $('tools-count').textContent = `${ids.length} tools, ${GROUPS.length} groups`;
 $('popular').innerHTML = `<header class="group-head"><h3>Most used</h3><span class="label">Start here</span></header><div class="grid grid-popular">${ids.filter(id => TOOLS[id].featured).map(id => card(id, true)).join('')}</div>`;
-$('groups').innerHTML = GROUPS.map(([g, name]) => {
-  const list = ids.filter(id => TOOLS[id].group === g || TOOLS[id].also?.includes(g));
-  return `<section class="tool-group" data-g="${g}"><header class="group-head"><h3>${name}</h3><span class="label">${plural(list.length, 'tool')}</span></header><div class="grid">${list.map(id => card(id)).join('')}</div></section>`;
+// one line under each group's name, saying what its tools are for
+const GROUP_DESC = { organize: 'Combine, split, reorder and chain PDFs.', optimize: 'Make files smaller, repair them, and read their text.', to: 'Turn Word, Excel, PowerPoint, images and text into PDFs.',
+  from: 'Turn PDFs into Word, Excel, PowerPoint and images.', edit: 'Sign, fill, write on, stamp, number and redact.', security: 'Lock, unlock, flatten, and see or clean what a file reveals.',
+  image: 'Resize, crop, compress, convert and fix photos.', ai: 'Summarize, translate, chat with and quiz your documents.' };
+const inGroup = g => ids.filter(id => TOOLS[id].group === g || TOOLS[id].also?.includes(g));
+$('groups').innerHTML = GROUPS.map(([g, name], k) => {
+  const list = inGroup(g);
+  return `<section class="tool-group" data-g="${g}"><header class="group-head"><span class="group-no mono">${String(k + 1).padStart(2, '0')}</span><div class="group-title"><h3>${name}</h3>${GROUP_DESC[g] ? `<p>${GROUP_DESC[g]}</p>` : ''}</div><span class="label group-count">${plural(list.length, 'tool')}</span></header><div class="grid">${list.map(id => card(id)).join('')}</div></section>`;
 }).join('');
-$('chips').innerHTML = [['all', 'All tools'], ...GROUPS].map(([g, n]) => `<button class="chip" data-g="${g}" aria-pressed="${g === 'all'}">${n}</button>`).join('');
+$('chips').innerHTML = [['all', 'All tools', ids.length], ...GROUPS.map(([g, n]) => [g, n, inGroup(g).length])].map(([g, n, c]) => `<button class="chip" data-g="${g}" aria-pressed="${g === 'all'}">${n}<span class="chip-n">${c}</span></button>`).join('');
 $('chips').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { filter = b.dataset.g; applyFilter(); } };
 $('tool-search').oninput = applyFilter;
 $('tool-search').placeholder = `Search ${ids.length} tools`;
