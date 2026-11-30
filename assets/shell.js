@@ -28,6 +28,26 @@ function setTheme(next, e) {
 }
 byId('theme-btn').onclick = e => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark', e);
 
+// Nebula opens dark. If your device is set to light and you haven't picked a theme, a note says light exists, once.
+if (!store.get('nebula-theme') && !store.get('nebula-light-note') && matchMedia('(prefers-color-scheme: light)').matches) {
+  setTimeout(() => {
+    const n = document.createElement('div');
+    n.className = 'theme-note';
+    n.setAttribute('role', 'status');
+    n.innerHTML = `${icon('sun')}<p><b>Prefer light?</b> Your device is in light mode, and Nebula has a light theme too.</p>
+      <button type="button" class="btn btn-sm" data-note="light">${icon('sun')}Switch to light</button>
+      <button type="button" class="icon-btn" data-note="close" aria-label="Keep dark">${icon('x')}</button>`;
+    const close = () => { store.set('nebula-light-note', '1'); n.classList.add('out'); setTimeout(() => n.remove(), 400); };
+    n.onclick = e => {
+      const b = e.target.closest('[data-note]');
+      if (!b) return;
+      if (b.dataset.note === 'light') setTheme('light', e);
+      close();
+    };
+    document.body.append(n);
+  }, 1800);
+}
+
 /* ---------- motion switch ---------- */
 byId('calm-toggle').checked = root.classList.contains('calm');
 byId('calm-toggle').onchange = e => { root.classList.toggle('calm', e.target.checked); store.set('nebula-calm', e.target.checked ? '1' : '0'); };

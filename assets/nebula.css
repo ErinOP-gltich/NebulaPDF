@@ -995,3 +995,19 @@ button, a, label, .drop, .card { -webkit-tap-highlight-color: transparent; touch
 .crop-box.round { border-radius: 50%; }
 .turn90 { transform: rotate(90deg); }
 .btn { translate: var(--mgx, 0px) var(--mgy, 0px); }
+
+/* ---------- the one-time "light mode exists" note ---------- */
+.theme-note {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 110; display: flex; align-items: center; gap: 12px;
+  width: max-content; max-width: calc(100vw - 24px); padding: 10px 10px 10px 16px; border-radius: var(--r-l);
+  background: var(--solid); border: 1px solid var(--line-2); box-shadow: var(--sh-3); color: var(--text-2); font-size: .9rem;
+  translate: -50% 0; animation: note-in .6s var(--ease-out) both;
+}
+.theme-note > .ic { flex: none; width: 22px; height: 22px; color: var(--gold); }
+.theme-note p { margin: 0; line-height: 1.4; }
+.theme-note b { color: var(--text); font-weight: 600; }
+.theme-note .btn { flex: none; }
+.theme-note.out { animation: note-out .4s var(--ease) forwards; }
+@keyframes note-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes note-out { to { opacity: 0; transform: translateY(16px); } }
+@media (max-width: 560px) { .theme-note { flex-wrap: wrap; } .theme-note p { flex: 1 1 70%; } .theme-note .btn { order: 3; flex: 1 1 100%; } }
