@@ -356,23 +356,6 @@ function confetti(from) {
   };
   requestAnimationFrame(frame);
 }
-// The landing's ring of pages: they orbit, and the whole ring leans toward the pointer.
-function orbitWire() {
-  const ring = document.querySelector('.st-ring'), n = LITE ? 6 : 9, tints = ['#FF5A6E', '#FFB547', '#2FE0D0', '#9B8CFF', '#5AB4FF', '#6EE7A1'];
-  ring.innerHTML = Array.from({ length: n }, (_, i) => `<div class="st-mini" style="--a:${i * 360 / n}deg;--t:${tints[i % tints.length]};--k:${i}"><i></i><b></b><b></b><b></b><b></b><b></b><b style="width:46%"></b></div>`).join('');
-  const tilt = document.querySelector('.st-orbit-tilt');
-  if (!FX) return;
-  let raf = 0;
-  $('st-empty').addEventListener('pointermove', e => {
-    if (raf || calm()) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      tilt.style.setProperty('--px', ((e.clientX / innerWidth) - .5).toFixed(3));
-      tilt.style.setProperty('--py', ((e.clientY / innerHeight) - .5).toFixed(3));
-    });
-  }, { passive: true });
-}
-
 /* selecting: click, Shift-click a run, Ctrl/Cmd-click one more */
 function select(id, e = {}) {
   const ids = cur.pages.map(p => p.id);
@@ -1019,7 +1002,6 @@ async function download(o) {
     setLoading(false);
     S.saved = S.at;
     save(data, name);
-    confetti($('st-download'));
   } catch (e) {
     setLoading(false);
     showToast(e instanceof UserError ? e.message : `Download failed: ${e.message || e}`, true);
@@ -1027,12 +1009,12 @@ async function download(o) {
 }
 // A long build ends after the browser's "just clicked" window, so it won't start the download itself: offer a button.
 window.onSaved = (file, auto) => {
-  if (auto) return showToast(`Downloaded ${file.name}`);
+  if (auto) { confetti($('st-download')); return showToast(`Downloaded ${file.name}`); }
   const d = $('st-dlg');
   d.innerHTML = `<form method="dialog" class="st-dlg-in"><div class="st-dlg-head"><h2>${icon('check')}Your file is ready</h2><button class="icon-btn" value="close" aria-label="Close">${icon('x')}</button></div>
     <p class="hint">${esc(file.name)}, ${kb(file.size)}. This took a moment, so your browser needs one more click to save it.</p>
     <div class="st-dlg-do"><button type="button" class="btn btn-sm" id="dl-again">${icon('download')}Save ${esc(file.name.split('.').pop().toUpperCase())}</button></div></form>`;
-  $('dl-again').onclick = () => { save(file, file.name); d.close(); };
+  $('dl-again').onclick = () => { save(file, file.name); d.close(); confetti($('st-download')); };
   if (!d.open) d.showModal();
 };
 
@@ -1141,10 +1123,12 @@ function stHint(t) { $("st-hint").textContent = t; }
 function wire() {
   drawRail();
   tiltWire();
-  orbitWire();
+  // the landing demo only plays while you can see it
+  new IntersectionObserver(([e]) => $('st-drop').classList.toggle('dm-off', !e.isIntersecting)).observe($('st-drop'));
   timelineWire();
   const pickFile = () => $('st-file').click();
   $('st-drop').onclick = pickFile;
+  $('st-open').onclick = pickFile;
   $('st-drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFile(); } };
   $('st-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) openDoc(f); };
   $('st-add-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) addPages(f); };

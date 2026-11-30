@@ -29,7 +29,9 @@ function setTheme(next, e) {
 byId('theme-btn').onclick = e => setTheme(root.dataset.theme === 'dark' ? 'light' : 'dark', e);
 
 // Nebula opens dark. If your device is set to light and you haven't picked a theme, a note says light exists, once.
-if (!store.get('nebula-theme') && !store.get('nebula-light-note') && matchMedia('(prefers-color-scheme: light)').matches) {
+let noteSeen = false;
+try { noteSeen = sessionStorage.getItem('nebula-light-note') === '1'; } catch { /* storage blocked */ }
+if (!noteSeen && !store.get('nebula-theme') && !store.get('nebula-light-note') && matchMedia('(prefers-color-scheme: light)').matches) {
   setTimeout(() => {
     const n = document.createElement('div');
     n.className = 'theme-note';
@@ -37,7 +39,7 @@ if (!store.get('nebula-theme') && !store.get('nebula-light-note') && matchMedia(
     n.innerHTML = `${icon('sun')}<p><b>Prefer light?</b> Your device is in light mode, and Nebula has a light theme too.</p>
       <button type="button" class="btn btn-sm" data-note="light">${icon('sun')}Switch to light</button>
       <button type="button" class="icon-btn" data-note="close" aria-label="Keep dark">${icon('x')}</button>`;
-    const close = () => { store.set('nebula-light-note', '1'); n.classList.add('out'); setTimeout(() => n.remove(), 400); };
+    const close = () => { store.set('nebula-light-note', '1'); try { sessionStorage.setItem('nebula-light-note', '1'); } catch { /* blocked: shows again next visit */ } n.classList.add('out'); setTimeout(() => n.remove(), 400); };
     n.onclick = e => {
       const b = e.target.closest('[data-note]');
       if (!b) return;
@@ -84,6 +86,10 @@ if (finePointer) {
     }
     if (pulled.size) raf ||= requestAnimationFrame(step);
   }, { passive: true });
+  // the pointer left the window or the tab: everything settles back
+  const release = () => { current = null; pulled.forEach(s => { s.tx = s.ty = 0; }); if (pulled.size) raf ||= requestAnimationFrame(step); };
+  addEventListener('pointerout', e => { if (!e.relatedTarget) release(); }, { passive: true }); // left the window
+  addEventListener('blur', release);
 }
 
 /* ---------- the big footer word glows where the pointer is (every page has it) ---------- */

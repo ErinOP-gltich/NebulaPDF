@@ -907,6 +907,11 @@ button, a, label, .drop, .card { -webkit-tap-highlight-color: transparent; touch
 .page-head .secbar .back { gap: 8px; padding: 0; }
 .page-head .secbar .back .ic { width: 15px; height: 15px; }
 .page-title { margin: 26px 0 0; max-width: 16ch; font: 400 clamp(3rem, 7.4vw, 6.4rem)/.95 var(--f-display); letter-spacing: -.025em; text-wrap: balance; }
+/* Privacy and About: less air above, and the title on one line wherever it fits */
+.page .page-head { padding-top: clamp(22px, 3.2vw, 40px); }
+.page .page-head .page-title { max-width: none; margin-top: clamp(20px, 3vw, 34px); font-size: clamp(2.3rem, 5.4vw, 5.6rem); line-height: 1; }
+.page .page-head .page-lede { margin-top: 20px; }
+.page .page-body { padding-top: clamp(28px, 4vw, 48px); }
 .page-lede { margin: 26px 0 0; max-width: 58ch; font-size: clamp(1.08rem, 1.6vw, 1.3rem); line-height: 1.55; color: var(--text-2); }
 .page-body { padding-top: clamp(40px, 6vw, 72px); padding-bottom: clamp(64px, 9vw, 120px) !important; }
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r-s); overflow: hidden; }
@@ -1011,3 +1016,4 @@ button, a, label, .drop, .card { -webkit-tap-highlight-color: transparent; touch
 @keyframes note-in { from { opacity: 0; transform: translateY(16px); } }
 @keyframes note-out { to { opacity: 0; transform: translateY(16px); } }
 @media (max-width: 560px) { .theme-note { flex-wrap: wrap; } .theme-note p { flex: 1 1 70%; } .theme-note .btn { order: 3; flex: 1 1 100%; } }
+.btn-ghost.attention { animation: nudge 1.2s var(--ease-out) 3; border-color: var(--gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 25%, transparent); }

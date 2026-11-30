@@ -25,8 +25,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Geist+Mono:wght@400..600&family=Anybody:wdth,wght@130,700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/nebula.css?v=70">
-<link rel="stylesheet" href="assets/studio.css?v=70">
+<link rel="stylesheet" href="assets/nebula.css?v=75">
+<link rel="stylesheet" href="assets/studio.css?v=75">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23FF5A6E'/%3E%3Cstop offset='.5' stop-color='%23FFB547'/%3E%3Cstop offset='1' stop-color='%232FE0D0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='%2305060A'/%3E%3Cellipse cx='16' cy='16' rx='12.5' ry='5' fill='none' stroke='url(%23g)' stroke-width='2.2' transform='rotate(-28 16 16)'/%3E%3Cpath d='M12 8.5h6l3.5 3.5v11.5H12z' fill='%23EEF0F7'/%3E%3C/svg%3E">
 </head>
 <body class="doc-page studio-page">
@@ -56,19 +56,25 @@
   <main id="main" class="studio">
     <!-- Before a file is open -->
     <section id="st-empty" class="st-empty">
-      <div class="st-orbit" id="st-orbit" aria-hidden="true"><div class="st-orbit-tilt"><div class="st-ring"></div><div class="st-core"><span></span></div></div></div>
       <div class="wrap st-empty-in">
-        <p class="label reveal">Studio · new</p>
+        <p class="label st-eyebrow reveal"><b>New</b>Studio</p>
         <h1 class="page-title reveal" style="--d:1">One file, every tool, <em>one download.</em></h1>
-        <p class="page-lede reveal" style="--d:2">Open a PDF or Word file once. Turn, reorder, delete, sign, stamp, number and redact its pages right here, see every change at once, undo anything, then download a single file.</p>
-        <div id="st-drop" class="drop st-drop reveal" style="--d:3" role="button" tabindex="0" aria-label="Open a PDF or Word file">
-          <span class="drop-icon"><span data-icon="file-up"></span></span>
-          <p class="drop-title"><span class="on-mouse">Drop a PDF or Word file here</span><span class="on-touch">Tap to open a PDF or Word file</span></p>
-          <p class="drop-sub">or click to choose. It opens on this device; nothing is uploaded.</p>
+        <p class="page-lede reveal" style="--d:2">Open a PDF or Word file once. Turn, reorder, sign, stamp, number and redact its pages in one place, undo anything, then download a single file.</p>
+        <div class="st-cta reveal" style="--d:3">
+          <button type="button" class="btn" id="st-open"><span data-icon="file-up"></span>Open a PDF or Word file</button>
+          <button type="button" class="btn-ghost" id="st-sample"><span data-icon="sparkles"></span>Try a sample</button>
+          <button type="button" class="btn-ghost" id="st-tour-start"><span data-icon="compass"></span>Take the tour</button>
         </div>
-        <div class="st-start reveal" style="--d:4">
-          <button type="button" class="btn-ghost btn-sm" id="st-sample"><span data-icon="sparkles"></span>Try it with a sample file</button>
-          <button type="button" class="btn-ghost btn-sm" id="st-tour-start"><span data-icon="compass"></span>Take the 1-minute tour</button>
+        <p class="st-note mono reveal" style="--d:3"><span class="on-mouse">Or drop a file anywhere on this page.</span> It opens on your device; nothing is uploaded.</p>
+        <!-- a live demo of Studio, on a loop; clicking it opens a file too -->
+        <div id="st-drop" class="st-demo reveal" style="--d:4" role="button" tabindex="0" aria-label="Open a PDF or Word file">
+          <div class="dm-bar"><span class="dm-dots"><i></i><i></i><i></i></span><span class="dm-file mono">quarterly-report.pdf · 6 pages</span><span class="dm-dl mono">Download</span></div>
+          <div class="dm-body">
+            <div class="dm-rail" aria-hidden="true"><i></i><i></i><i></i><i></i><i class="dm-on"></i><i></i><i></i></div>
+            <div class="dm-board" aria-hidden="true"><div class="dm-pg dm-pg-1" style="--t:#FF5A6E"><i></i><b></b><s></s><s></s><s></s><s></s><s class="dm-short"></s><em class="dm-wm">DRAFT</em><span class="dm-no">6 / 6</span></div><div class="dm-pg dm-pg-2" style="--t:#FFB547"><i></i><b></b><s></s><s></s><s></s><s></s><s class="dm-short"></s><u class="dm-red"></u><em class="dm-wm">DRAFT</em><span class="dm-no">2 / 6</span></div><div class="dm-pg dm-pg-3" style="--t:#2FE0D0"><i></i><b></b><s></s><s></s><s></s><s></s><s class="dm-short"></s><em class="dm-wm">DRAFT</em><span class="dm-no">3 / 6</span></div><div class="dm-pg dm-pg-4" style="--t:#5AB4FF"><i></i><b></b><s></s><s></s><s></s><s></s><s class="dm-short"></s><em class="dm-wm">DRAFT</em><span class="dm-no">4 / 6</span></div><div class="dm-pg dm-pg-5" style="--t:#9B8CFF"><i></i><b></b><s></s><s></s><s></s><s></s><s class="dm-short"></s><em class="dm-wm">DRAFT</em><span class="dm-no">5 / 6</span></div><div class="dm-pg dm-pg-6" style="--t:#6EE7A1"><i></i><b></b><s></s><s></s><s></s><s></s><s class="dm-short"></s><em class="dm-wm">DRAFT</em><span class="dm-no">1 / 6</span></div><div class="dm-scan"></div></div>
+          </div>
+          <div class="dm-time mono" aria-hidden="true"><span class="dm-s0">Opened</span><span class="dm-s1">Turned page 3</span><span class="dm-s2">Moved page 6</span><span class="dm-s3">Watermark</span><span class="dm-s4">Page numbers</span><span class="dm-s5">Leak check</span></div>
+          <div class="dm-toast" aria-hidden="true"><span data-icon="check"></span>1 file downloaded</div>
         </div>
         <ul class="st-perks reveal" style="--d:5">
           <li><span data-icon="layout-grid"></span><b>Page board</b>Every page in view. Drag to reorder.</li>
@@ -122,11 +128,10 @@
   <input type="file" id="st-file" accept=".pdf,application/pdf,.docx" hidden>
   <input type="file" id="st-add-file" accept=".pdf,application/pdf,.docx" hidden>
 
-  <script src="assets/icons.js?v=70"></script>
-  <script src="assets/engine.js?v=70"></script>
-  <script src="assets/tools-image.js?v=70"></script>
-  <script src="assets/tools-more.js?v=70"></script>
-  <script src="assets/shell.js?v=70"></script>
-  <script src="assets/studio.js?v=70"></script>
+  <script src="assets/icons.js?v=75"></script>
+  <script src="assets/engine.js?v=75"></script>
+  <script src="assets/tools-more.js?v=75"></script>
+  <script src="assets/shell.js?v=75"></script>
+  <script src="assets/studio.js?v=75"></script>
 </body>
 </html>

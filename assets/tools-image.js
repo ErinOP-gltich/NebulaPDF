@@ -47,7 +47,7 @@ async function encodeImage(c, type, q = .9) {
 const saveImage = (blob, f, suffix) => save(blob, `${stem(f)}${suffix}.${IMG_EXT[blob.type] || 'png'}`);
 const qualityField = (id = 'o-q', value = 85) => `<label class="field"><span class="field-label">Quality <b class="mono" id="${id}-v">${value}</b></span><input id="${id}" type="range" min="10" max="100" value="${value}" oninput="$('${id}-v').textContent = this.value"></label>`;
 const pct = (a, b) => `${Math.round(100 - b / a * 100)}%`;
-const fitOrPct = () => segValue('o-unit') === 'pct' || ($('o-fit')?.value || 'fit') === 'fit';
+const fitOrPct = () => segValue('o-unit') !== 'pct' && ($('o-fit')?.value || 'fit') === 'fit'; // a percentage is an explicit scale, so it may enlarge
 const RESIZE_PRESETS = [['', 'None: type a size'], ['ig', 'Instagram post, 1080 × 1080', 1080, 1080], ['igp', 'Instagram portrait, 1080 × 1350', 1080, 1350], ['story', 'Story or Reel, 1080 × 1920', 1080, 1920],
   ['yt', 'YouTube thumbnail, 1280 × 720', 1280, 720], ['hd', 'Full HD, 1920 × 1080', 1920, 1080], ['li', 'LinkedIn banner, 1584 × 396', 1584, 396], ['x', 'X (Twitter) header, 1500 × 500', 1500, 500],
   ['pp', 'Profile picture, 400 × 400', 400, 400], ['passport', 'Passport photo (35 × 45 mm, 300 dpi), 413 × 531', 413, 531]];
@@ -148,6 +148,7 @@ async function aiEnlarge(b, scale) {
   // keep the result under about 36 megapixels, and the work reasonable (the CPU is around 8× slower than a GPU)
   const maxIn = Math.min(Math.floor(Math.sqrt(36e6 / (scale * scale))), gpu ? 1200 : 400);
   const k = Math.min(1, maxIn / Math.max(b.width, b.height)), src = resample(b, Math.round(b.width * k), Math.round(b.height * k));
+  if (k * scale < 1) throw new UserError(`At ${b.width} × ${b.height} this picture is already larger than ${scale}× AI enlarging can make it on this device (it works from up to ${maxIn} px). Save it without enlarging${gpu ? '' : ', or try a browser with WebGPU'}.`);
   if (k < 1) showToast(`Large image: working from a ${src.width} × ${src.height} copy${gpu ? '' : ' (this browser has no WebGPU, so the AI runs on the slower CPU)'}.`);
   const done = { n: 0 }, x4 = await upscale4(src, done, Math.ceil(src.width / 128) * Math.ceil(src.height / 128));
   // one AI pass at 4×; 2× is that result scaled down (sharper than a 2× model), 8× is it scaled up smoothly
@@ -410,7 +411,9 @@ Object.assign(TOOLS, {
       let type = outType(f, val('o-fmt'));
       if (target && type === 'image/png') type = 'image/jpeg'; // PNG has no quality setting to turn down
       if (target) { // find the best quality that fits, then shrink the picture if even the lowest won't
-        let c = resample(b, Math.round(b.width * k), Math.round(b.height * k)), best = null;
+        // a JPG/WebP at low quality needs roughly 0.08 bytes per pixel; start from a size that can fit, so one search usually does
+        const fitK = Math.min(1, Math.sqrt(target / (.08 * b.width * k * b.height * k)));
+        let c = resample(b, Math.max(1, Math.round(b.width * k * fitK)), Math.max(1, Math.round(b.height * k * fitK))), best = null;
         for (let round = 0; round < 8 && !best; round++) {
           let lo = .3, hi = .95, fit = null;
           for (let i = 0; i < 7; i++) { const q = (lo + hi) / 2, blob = await encodeImage(c, type, q); if (blob.size <= target) { fit = blob; lo = q; } else hi = q; }
