@@ -31,12 +31,12 @@ The original file is never changed: Studio keeps a list of changes over it and b
 | Group | Tools |
 |---|---|
 | Organize | Merge files (PDFs, images, Word, Excel, PowerPoint and text into one PDF), Split PDF (by range, every page, or every few pages), Remove pages, Organize pages (reorder, turn, delete), Rotate PDF, Workflow (chain several tools into one run, on one or many PDFs) |
-| Optimize | Compress PDF (lossless or image-based, or aim for a size like under 5 MB), Repair PDF, Read text (OCR, images and scanned PDFs) |
+| Optimize | Compress PDF (lossless or image-based, or aim for a size like under 5 MB), Repair PDF, Read text (OCR, images and scanned PDFs; two languages at once; or a searchable PDF with invisible text over each page) |
 | Convert to PDF | Images to PDF, Word to PDF, Excel to PDF, PowerPoint to PDF, Text to PDF |
 | Convert from PDF | PDF to images (JPG/PNG), PDF to Word, PDF to PowerPoint, PDF to Excel |
-| Edit & sign | Sign PDF (draw, type or upload a signature), Edit PDF (change existing text, add text, white out), Fill in a form, Add page numbers (skip a cover page, size, colour), Add watermark (chosen pages, size), Crop PDF, Redact PDF (draw boxes, or find words, emails, phone and card numbers; repeat a box on every page; black, labelled or white boxes) |
+| Edit & sign | Sign PDF (draw, type or upload a signature), Edit PDF (change existing text; add text in sans, serif or mono, bold, today's date; add pictures; highlight; white out; undo), Fill in a form (answered count, required fields marked, field search, optionally remembers answers on this device), Add page numbers (skip a cover page, size, colour), Add watermark (chosen pages, size), Crop PDF (trim white margins automatically; one area for every page or each page on its own), Redact PDF (draw boxes, or find words, emails, phone and card numbers; repeat a box on every page; black, labelled or white boxes) |
 | Security | Protect PDF (AES-256), Unlock PDF, View PDF metadata, Remove PDF metadata |
-| Image tools | Resize, Crop, Compress, Convert (JPG/PNG/WebP), HEIC to JPG, Remove background, Image enhancer |
+| Image tools | Resize (ready-made sizes like Instagram, Story, YouTube, passport; fit, fill or stretch), Crop (turn, flip, circle), Compress (or aim for a size, like under 50 KB), Convert (JPG/PNG/WebP), HEIC to JPG, Remove background (or blur it for a portrait look), Image enhancer (looks such as Vivid, Black & white, Document scan, Old photo) |
 | AI tools | AI PDF summarizer, AI resume analyzer, AI OCR, AI tool finder, Chat with PDF, AI document translator, AI quiz generator, AI image upscaler (2×/4×/8×), plus Remove background and Image enhancer |
 
 **Batch:** Rotate, Compress, Repair, Word to PDF, Excel to PDF, PowerPoint to PDF, PDF to images, PDF to Word, PDF to PowerPoint, PDF to Excel, page numbers, watermark, Protect, Unlock, Remove metadata and the image resize, compress, convert and HEIC tools take many files at once and return one zip, with a ✓ or ✕ and the reason for each file.

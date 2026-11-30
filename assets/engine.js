@@ -1265,31 +1265,57 @@ const TOOLS = {
   },
   edittext: {
     group: 'edit', name: 'Edit PDF', icon: 'edit', keys: 'edit change text modify correct typo fix write type add annotate date whiteout white out erase', wide: true,
-    desc: 'Change the existing text, add new text, or white out what you don’t want.',
+    desc: 'Change the existing text, add text, pictures and highlights, or white out what you don’t want.',
     accept: PDF, btn: 'Save edited PDF', libs: ['pdflib', 'pdfjs'],
     options: () => `<div class="seg" role="group" aria-label="What to do" id="o-emode">
         <button type="button" class="seg-btn" data-m="edit" aria-pressed="true">${icon('edit')}Edit text</button>
         <button type="button" class="seg-btn" data-m="point" aria-pressed="false">${icon('text-aa')}Add text</button>
+        <button type="button" class="seg-btn" data-m="image" aria-pressed="false">${icon('img')}Add picture</button>
+        <button type="button" class="seg-btn" data-m="hl" aria-pressed="false">${icon('text-cursor-input')}Highlight</button>
         <button type="button" class="seg-btn" data-m="white" aria-pressed="false">${icon('eraser')}White out</button></div>
-      <div id="o-addopts" class="options-sub hidden">${inp('o-text', 'Text to add', 'placeholder="Your text"')}${row(sel('o-size', 'Size', [['12', '12 pt'], ['10', '10 pt'], ['14', '14 pt'], ['18', '18 pt'], ['24', '24 pt']]),
-        sel('o-color', 'Colour', [['black', 'Black'], ['blue', 'Blue'], ['red', 'Red']]))}</div>
-      ${STAGE}<p class="hint" id="o-ehint"></p>
+      <div id="o-addopts" class="options-sub hidden">${inp('o-text', 'Text to add', 'placeholder="Your text"')}${row(sel('o-size', 'Size', [['12', '12 pt'], ['10', '10 pt'], ['14', '14 pt'], ['18', '18 pt'], ['24', '24 pt'], ['36', '36 pt']]),
+        sel('o-color', 'Colour', [['black', 'Black'], ['blue', 'Blue'], ['red', 'Red'], ['grey', 'Grey']]), sel('o-font', 'Font', [['helvetica', 'Sans serif'], ['times', 'Serif'], ['courier', 'Monospace']]))}
+        <div class="row">${check('o-bold', 'Bold', false)}<button type="button" class="chip" id="o-today">${icon('type')}Today’s date</button></div></div>
+      <div id="o-imgopts" class="options-sub hidden"><label class="field"><span class="field-label">Picture or logo (PNG or JPG)</span><input id="o-pic" type="file" accept="image/*" class="input file-pick"></label>
+        <label class="field"><span class="field-label">Width on the page</span><input id="o-picsize" type="range" min="5" max="90" value="30"></label></div>
+      ${STAGE}<div class="row"><button type="button" class="chip" id="o-eundo">${icon('arrow-left')}Undo last change</button><p class="hint" id="o-ehint"></p></div>
       ${hint('Changed words are painted over, not deleted from the file. To remove sensitive text for good, use Redact PDF.')}`,
     async ready([f]) {
-      const hints = { edit: 'Click any line of text to change it. Press Enter when done, or Esc to undo. Empty a line to delete it.', point: 'Type your text above, then click where it should start. Click placed text to remove it.', white: 'Drag over anything to cover it with the page colour. Click a box to remove it.' };
+      const hints = { edit: 'Click any line of text to change it. Press Enter when done, or Esc to undo. Empty a line to delete it.', point: 'Type your text above, then click where it should start. Click placed text to remove it.',
+        image: 'Choose a picture above, then click where its top-left corner goes. Click a placed picture to remove it.', hl: 'Drag over text to highlight it. Click a highlight to remove it.', white: 'Drag over anything to cover it with the page colour. Click a box to remove it.' };
+      let emode = 'edit', pic = null;
       const setMode = m => {
-        stage.mode = m;
+        emode = m;
+        stage.mode = m === 'image' ? 'point' : m;
         document.querySelectorAll('#o-emode [data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
         $('o-addopts').classList.toggle('hidden', m !== 'point');
+        $('o-imgopts').classList.toggle('hidden', m !== 'image');
         $('o-ehint').textContent = say(hints[m]);
         drawMarks();
       };
       $('o-emode').onclick = e => { const b = e.target.closest('[data-m]'); if (b) setMode(b.dataset.m); };
+      $('o-today').onclick = () => { $('o-text').value = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }); };
+      $('o-eundo').onclick = () => { const m = stage.marks.pop(); if (m && m.page !== stage.page) { stage.page = m.page; stageRender(); } else drawMarks(); };
+      $('o-pic').onchange = async e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const bmp = await createImageBitmap(file).catch(() => null);
+        if (!bmp) return showToast(`${file.name} isn't a picture this browser can open.`, true);
+        const c = Object.assign(document.createElement('canvas'), { width: Math.min(bmp.width, 1600), height: Math.round(Math.min(bmp.width, 1600) * bmp.height / bmp.width) });
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        pic = { url: c.toDataURL('image/png'), ratio: c.height / c.width };
+      };
       stage.editable = true;
       await stageInit(f, 'edit', a => {
+        if (emode === 'image') {
+          if (!pic) throw new UserError('Choose a picture first.');
+          const w = val('o-picsize') / 100, h = w * pic.ratio * stage.size.w / stage.size.h;
+          return { kind: 'sign', img: pic.url, x: a.x, y: a.y, w, h };
+        }
         const text = val('o-text').trim();
         if (!text) throw new UserError('Type the text to add first.');
-        return { kind: 'text', text, size: +val('o-size'), color: val('o-color'), x: a.x, y: a.y };
+        if (!stampable(text)) throw new UserError(LATIN_ONLY);
+        return { kind: 'text', text, size: +val('o-size'), color: val('o-color'), font: val('o-font'), bold: $('o-bold').checked, x: a.x, y: a.y };
       });
       setMode('edit');
     },
@@ -1306,9 +1332,19 @@ const TOOLS = {
         const fr = frame(p), a = fr.at(x0, top), b = fr.at(x1, bottom);
         p.drawRectangle({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y), color });
       };
+      const imgs = {};
       for (const m of stage.marks) {
         const p = pages[m.page - 1], fr = frame(p);
-        if (m.kind === 'text') drawLabel(p, m.text, m.x * fr.w, m.y * fr.h + m.size * .8, { font: await fontFor(), size: m.size, color: PDFLib.rgb(...COLORS[m.color]) });
+        if (m.kind === 'edit' && m.text.trim() && !stampable(m.text)) throw new UserError(`“${m.text.slice(0, 30)}”: ${LATIN_ONLY}`);
+        if (m.kind === 'text') drawLabel(p, m.text, m.x * fr.w, m.y * fr.h + m.size * .8, { font: await fontFor(m.font, m.bold), size: m.size, color: PDFLib.rgb(...COLORS[m.color]) });
+        if (m.kind === 'sign') {
+          const img = imgs[m.img] ??= await doc.embedPng(m.img), pt = fr.at(m.x * fr.w, (m.y + m.h) * fr.h);
+          p.drawImage(img, { x: pt.x, y: pt.y, width: m.w * fr.w, height: m.h * fr.h, rotate: PDFLib.degrees(fr.r) });
+        }
+        if (m.kind === 'hl') {
+          const a = fr.at(m.x * fr.w, m.y * fr.h), b = fr.at((m.x + m.w) * fr.w, (m.y + m.h) * fr.h);
+          p.drawRectangle({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y), color: PDFLib.rgb(1, .86, .1), opacity: .45, blendMode: PDFLib.BlendMode.Multiply });
+        }
         if (m.kind === 'white') cover(p, m.x * fr.w, m.y * fr.h, (m.x + m.w) * fr.w, (m.y + m.h) * fr.h, hex(m.bg || 'FFFFFF'));
         if (m.kind === 'edit') {
           const s = m.seg;
@@ -1324,15 +1360,21 @@ const TOOLS = {
     group: 'edit', name: 'Fill in a form', icon: 'form', keys: 'form fields fill acroform checkbox tick application',
     desc: 'Type into a form’s fields and tick its boxes, then save it, or flatten it so it can’t be changed.',
     accept: PDF, btn: 'Save filled form', libs: ['pdflib'],
-    options: () => `<div id="o-form" class="form-fields"><p class="hint">Reading the form…</p></div>` + check('o-flatten', 'Flatten: make the answers part of the page, so they can’t be changed', false),
+    options: () => `<div id="o-form" class="form-fields"><p class="hint">Reading the form…</p></div>` + check('o-flatten', 'Flatten: make the answers part of the page, so they can’t be changed', false) +
+      check('o-fremember', 'Remember my answers on this device, to fill the same form faster next time', false),
     async ready([f]) {
       const fields = (await openPdf(f)).getForm().getFields(), L = PDFLib, box = $('o-form');
       formFields = fields.map(fl => fl.getName());
       $('o-flatten').closest('.switch').classList.toggle('hidden', !fields.length);
       if (!fields.length) { box.innerHTML = hint('This PDF has no fillable fields. Use Edit PDF to type onto it instead.'); return; }
       const label = n => esc(n.replace(/[._]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim());
-      box.innerHTML = `<p class="label">${plural(fields.length, 'field')} in this form</p>` + fields.map((fl, i) => {
-        const id = `ff-${i}`, name = label(fl.getName());
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('nebula-form-answers')) || {}; } catch { /* none */ }
+      const known = fields.filter(fl => saved[fl.getName()] !== undefined).length;
+      box.innerHTML = `<div class="ff-head"><p class="label">${plural(fields.length, 'field')} in this form · <span id="o-fprog"></span></p>
+        ${fields.length > 10 ? `<input id="o-fsearch" class="input" type="search" placeholder="Find a field" aria-label="Find a field">` : ''}
+        ${known ? `<div class="row"><button type="button" class="chip" id="o-fload">${icon('sparkles')}Fill in ${plural(known, 'answer')} you saved before</button><button type="button" class="chip" id="o-fforget">${icon('trash-2')}Forget saved answers</button></div>` : ''}</div>` + fields.map((fl, i) => {
+        const id = `ff-${i}`, name = label(fl.getName()) + (fl.isRequired?.() ? ' <b class="ff-req" title="Required">*</b>' : '');
         if (fl instanceof L.PDFTextField) return fl.isMultiline()
           ? `<label class="field"><span class="field-label">${name}</span><textarea id="${id}" class="input">${esc(fl.getText() || '')}</textarea></label>`
           : `<label class="field"><span class="field-label">${name}</span><input id="${id}" class="input" value="${esc(fl.getText() || '')}"${fl.getMaxLength() ? ` maxlength="${fl.getMaxLength()}"` : ''}></label>`;
@@ -1342,7 +1384,21 @@ const TOOLS = {
           return `<label class="field"><span class="field-label">${name}</span><span class="select-wrap"><select id="${id}" class="input"><option value="">(none)</option>${opts.map(o => `<option${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></span></label>`;
         }
         return `<p class="hint">${name}: a ${fl instanceof L.PDFSignature ? 'signature' : 'button'} field. Use Sign PDF for signatures.</p>`;
-      }).join('');
+      }).map((html, i) => `<div class="ff" data-q="${esc(fields[i].getName().toLowerCase())}">${html}</div>`).join('');
+      const els = formFields.map((_, i) => $(`ff-${i}`)), answered = el => el && (el.type === 'checkbox' ? el.checked : !!el.value.trim());
+      const count = () => { const n = els.filter(Boolean).length; $('o-fprog').textContent = `${els.filter(answered).length} of ${n} answered`; };
+      box.addEventListener('input', count);
+      box.addEventListener('change', count);
+      count();
+      $('o-fsearch')?.addEventListener('input', e => { const q = e.target.value.trim().toLowerCase(); box.querySelectorAll('.ff').forEach(d => d.classList.toggle('hidden', !!q && !d.dataset.q.includes(q) && !d.textContent.toLowerCase().includes(q))); });
+      if ($('o-fload')) {
+        $('o-fload').onclick = () => {
+          formFields.forEach((n, i) => { const el = els[i], v = saved[n]; if (!el || v === undefined) return; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; });
+          count();
+          showToast('Filled in your saved answers. Check them before saving.');
+        };
+        $('o-fforget').onclick = () => { try { localStorage.removeItem('nebula-form-answers'); } catch { /* private mode */ } $('o-fload').parentElement.remove(); showToast('Saved answers forgotten.'); };
+      }
     },
     async run([f]) {
       const doc = await openPdf(f), form = doc.getForm(), L = PDFLib;
@@ -1355,6 +1411,14 @@ const TOOLS = {
         else if (fl instanceof L.PDFRadioGroup) el.value ? fl.select(el.value) : fl.clear();
         else if (fl instanceof L.PDFDropdown || fl instanceof L.PDFOptionList) el.value ? fl.select(el.value) : fl.clear();
       });
+      const empty = formFields.filter((name, i) => { const el = $(`ff-${i}`), fl = form.getField(name); return el && fl.isRequired?.() && !(el.type === 'checkbox' ? el.checked : el.value.trim()); });
+      if (empty.length) showToast(`${plural(empty.length, 'required field')} left empty. Saved anyway.`, true);
+      if ($('o-fremember')?.checked) { // only on this device, by field name, so the same form fills itself next time
+        let saved = {};
+        try { saved = JSON.parse(localStorage.getItem('nebula-form-answers')) || {}; } catch { /* none */ }
+        formFields.forEach((name, i) => { const el = $(`ff-${i}`); if (el && !/pass|pin|cvv|card|ssn|security/i.test(name) && (el.type === 'checkbox' || el.value.trim())) saved[name] = el.type === 'checkbox' ? el.checked : el.value; });
+        try { localStorage.setItem('nebula-form-answers', JSON.stringify(saved)); } catch { /* private mode */ }
+      }
       if ($('o-flatten').checked) form.flatten();
       save(await doc.save(), `${stem(f)}-filled.pdf`);
       return $('o-flatten').checked ? 'Form filled and flattened' : 'Form filled';
@@ -1669,7 +1733,8 @@ function drawMarks() {
     d.className = `mark mark-${m.kind}`;
     Object.assign(d.style, { left: `${m.x * 100}%`, top: `${m.y * 100}%` }, m.w && { width: `${m.w * 100}%`, height: `${m.h * 100}%` });
     if (m.kind === 'sign') d.innerHTML = `<img src="${m.img}" alt="Signature">`;
-    if (m.kind === 'text') Object.assign(d.style, { fontSize: `calc(var(--pt) * ${m.size})`, color: `rgb(${COLORS[m.color].map(v => v * 255)})` }), d.textContent = m.text;
+    if (m.kind === 'text') Object.assign(d.style, { fontSize: `calc(var(--pt) * ${m.size})`, color: `rgb(${COLORS[m.color].map(v => v * 255)})`, fontWeight: m.bold ? 700 : 400,
+      fontFamily: m.font === 'times' ? 'Times, "Times New Roman", serif' : m.font === 'courier' ? '"Courier New", monospace' : '' }), d.textContent = m.text;
     if (m.kind === 'white') d.style.background = `#${m.bg || 'FFFFFF'}`;
     if (m.kind === 'edit') {
       place(d, m.seg);

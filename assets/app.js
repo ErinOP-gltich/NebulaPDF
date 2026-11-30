@@ -149,7 +149,13 @@ const sky = (() => {
   let i = 0;
   h.setAttribute('aria-label', text);
   // one line per sentence
-  h.innerHTML = `<span aria-hidden="true">${text.split(' ').map((w, k, all) => `<span class="word">${[...w].map(ch => `<span class="ch" style="--i:${i++}">${ch}</span>`).join('')}</span>${w.endsWith('.') && k < all.length - 1 ? '<br>' : ' '}`).join('')}</span>`;
+  // the second sentence is tinted letter by letter from rose through gold to teal
+  const second = text.slice(text.indexOf('.') + 1).trim(), tint = t => { const s = [[255, 120, 135], [255, 190, 100], [80, 228, 212]], k = Math.min(1.999, t * 2), a = s[Math.floor(k)], b = s[Math.floor(k) + 1], f = k % 1; return `rgb(${a.map((v, j) => Math.round(v + (b[j] - v) * f)).join(' ')})`; };
+  let j = 0;
+  h.innerHTML = `<span aria-hidden="true">${text.split(' ').map((w, k, all) => {
+    const late = k >= text.slice(0, text.indexOf('.') + 1).split(' ').length;
+    return `<span class="word${late ? ' line2' : ''}">${[...w].map(ch => `<span class="ch" style="--i:${i++}${late ? `;--base:${tint(j++ / Math.max(1, second.replace(/ /g, '').length - 1))}` : ''}">${ch}</span>`).join('')}</span>${w.endsWith('.') && k < all.length - 1 ? '<br>' : ' '}`;
+  }).join('')}</span>`;
   const chars = [...h.querySelectorAll('.ch')];
   chars.at(-1).addEventListener('animationend', () => chars.forEach(c => { c.style.animation = 'none'; }), { once: true });
   if (!finePointer) return;
@@ -268,10 +274,6 @@ if (finePointer) {
   $('tools').addEventListener('pointerleave', () => { tilted?.style.removeProperty('--rx'); tilted?.style.removeProperty('--ry'); tilted = null; });
 }
 
-$('foot-word').parentElement.addEventListener('pointermove', e => {
-  const r = $('foot-word').getBoundingClientRect();
-  $('foot-word').style.setProperty('--mx', `${e.clientX - r.left}px`);
-});
 
 /* ---------- command palette (⌘K, Ctrl+K or /) ---------- */
 let palSel = 0, palIds = [];

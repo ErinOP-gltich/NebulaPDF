@@ -33,16 +33,43 @@ byId('calm-toggle').checked = root.classList.contains('calm');
 byId('calm-toggle').onchange = e => { root.classList.toggle('calm', e.target.checked); store.set('nebula-calm', e.target.checked ? '1' : '0'); };
 
 /* ---------- primary buttons lean toward the mouse ---------- */
+// Buttons and the drop well lean towards the pointer. They ease there (and back when it leaves) instead of
+// jumping, through --mgx/--mgy, so each element's own translate (the well's centring) stays in place.
 if (finePointer) {
-  let magnet = null;
+  const pulled = new Map(); // element -> { x, y, tx, ty }
+  let raf = 0;
+  const step = () => {
+    raf = 0;
+    for (const [el, s] of pulled) {
+      s.x += (s.tx - s.x) * .14; s.y += (s.ty - s.y) * .14;
+      const done = Math.abs(s.tx - s.x) < .1 && Math.abs(s.ty - s.y) < .1;
+      if (done) { s.x = s.tx; s.y = s.ty; }
+      el.style.setProperty('--mgx', `${s.x.toFixed(2)}px`);
+      el.style.setProperty('--mgy', `${s.y.toFixed(2)}px`);
+      if (done && !s.tx && !s.ty) pulled.delete(el);
+      else if (!done) raf ||= requestAnimationFrame(step);
+    }
+  };
+  let current = null;
   addEventListener('pointermove', e => {
     if (e.pointerType !== 'mouse') return;
     const m = calm() ? null : e.target.closest?.('.btn, .well');
-    if (magnet && magnet !== m) magnet.style.translate = '';
-    magnet = m;
-    if (m) { const r = m.getBoundingClientRect(); m.style.translate = `${(e.clientX - r.left - r.width / 2) * .18}px ${(e.clientY - r.top - r.height / 2) * .25}px`; }
+    if (current && current !== m) { const s = pulled.get(current); if (s) { s.tx = s.ty = 0; } }
+    current = m;
+    if (m) {
+      const r = m.getBoundingClientRect(), s = pulled.get(m) || { x: 0, y: 0, tx: 0, ty: 0 }, k = m.classList.contains('well') ? .12 : .18;
+      // measured from the element's resting centre, so its own movement doesn't feed back
+      s.tx = (e.clientX - (r.left - s.x) - r.width / 2) * k; s.ty = (e.clientY - (r.top - s.y) - r.height / 2) * k * 1.3;
+      pulled.set(m, s);
+    }
+    if (pulled.size) raf ||= requestAnimationFrame(step);
   }, { passive: true });
 }
+
+/* ---------- the big footer word glows where the pointer is (every page has it) ---------- */
+document.querySelectorAll('.foot-word').forEach(w => w.parentElement.addEventListener('pointermove', e => {
+  w.style.setProperty('--mx', `${e.clientX - w.getBoundingClientRect().left}px`);
+}, { passive: true }));
 
 /* ---------- ripple on buttons ---------- */
 addEventListener('pointerdown', e => {

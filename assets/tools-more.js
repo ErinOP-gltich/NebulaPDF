@@ -979,3 +979,124 @@ Object.assign(TOOLS.split, {
     return `Split into ${plural(out.length, 'file')} of up to ${plural(size, 'page')}`;
   },
 });
+
+// OCR: read two languages at once, choose pages, and make a searchable PDF (invisible text over the original pages).
+const OCR_LATIN = new Set(['eng', 'spa', 'fra', 'deu', 'ita', 'por']);
+Object.assign(TOOLS.ocr, {
+  desc: 'Turn scanned PDFs and photos of documents into text you can copy, or into a searchable PDF.',
+  keys: `${TOOLS.ocr.keys} searchable pdf selectable language`,
+  options: () => row(sel('o-lang', 'Language in the document', OCR_LANGS), sel('o-lang2', 'Also contains', [['', 'Nothing else'], ...OCR_LANGS])) +
+    row(sel('o-ocrout', 'What to make', [['text', 'Text to copy or download'], ['pdf', 'A searchable PDF, plus the text']]), inp('o-ranges', 'Pages (PDF, empty for all)', 'placeholder="All pages" inputmode="numeric"')) +
+    `<div id="o-out" class="field hidden"><span class="field-label">Text found</span><textarea id="o-result" class="input" readonly></textarea>
+      <div class="row"><button type="button" class="chip" onclick="navigator.clipboard.writeText(val('o-result')).then(() => showToast('Copied'))">${icon('copy')}Copy</button>
+      <button type="button" class="chip" onclick="save(val('o-result'), stem(uploadedFiles[0]) + '.txt')">${icon('download')}Download .txt</button></div></div>` +
+    hint('A searchable PDF keeps the pages exactly as they look and lays the text, invisibly, on top, so you can select, copy and search it. It works for languages written in Latin letters. The first run downloads the language data.'),
+  async run([f]) {
+    const lang = val('o-lang'), lang2 = val('o-lang2'), langs = lang2 && lang2 !== lang ? `${lang}+${lang2}` : lang, makePdf = val('o-ocrout') === 'pdf';
+    if (makePdf && ![lang, lang2].filter(Boolean).some(l => OCR_LATIN.has(l))) throw new UserError('A searchable PDF needs a language written in Latin letters. Choose “Text to copy” for Hindi, Arabic or Chinese.');
+    let label = 'Reading';
+    const worker = await Tesseract.createWorker({ logger: m => m.status === 'recognizing text' && progress(`${label} ${Math.round(m.progress * 100)}%`, m.progress) });
+    try {
+      progress('Loading the reader');
+      await worker.loadLanguage(langs);
+      await worker.initialize(langs);
+      const view = isPdf(f) && await openView(f), S = 2.5;
+      const pick = view ? pagesOr(view.numPages).map(i => i + 1) : [1], parts = [];
+      let out = null, font = null, img = null;
+      if (makePdf) {
+        await need('pdflib');
+        out = view ? await openPdf(f) : await PDFLib.PDFDocument.create();
+        font = await out.embedFont(PDFLib.StandardFonts.Helvetica);
+      }
+      for (const [k, i] of pick.entries()) {
+        label = pick.length > 1 ? `Reading page ${i} (${k + 1} of ${pick.length}),` : 'Reading';
+        const canvas = view ? await renderPage(view, i, S) : canvasOf(await decodeImage(f));
+        const { data } = await worker.recognize(canvas);
+        parts.push(pick.length > 1 ? `Page ${i}\n\n${data.text.trim()}` : data.text.trim());
+        if (!makePdf) continue;
+        // the page to write on, and how many PDF points one pixel of the scan is
+        let page, px;
+        if (view) { page = out.getPage(i - 1); px = 1 / S; }
+        else { img = await out.embedJpg(toJpeg(canvas, canvas.width, canvas.height)); page = out.addPage([canvas.width * .75, canvas.height * .75]); page.drawImage(img, { x: 0, y: 0, width: canvas.width * .75, height: canvas.height * .75 }); px = .75; }
+        for (const w of data.words || []) {
+          const text = w.text.trim();
+          if (!text || w.confidence < 30 || !stampable(text)) continue;
+          const { x0, y0, x1, y1 } = w.bbox, h = (y1 - y0) * px, width = (x1 - x0) * px, unit = font.widthOfTextAtSize(text, 1);
+          if (!unit || h <= 0) continue;
+          const size = Math.min(width / unit, h * 1.6);
+          drawLabel(page, text, x0 * px, y1 * px - h * .18, { font, size, opacity: 0 }); // invisible, but selectable and searchable
+        }
+        canvas.width = canvas.height = 0;
+      }
+      $('o-result').value = parts.join('\n\n');
+      $('o-out').classList.remove('hidden');
+      if (makePdf) save(await out.save(), `${stem(f)}-searchable.pdf`);
+      const found = $('o-result').value.trim();
+      return makePdf ? (found ? 'Searchable PDF saved' : 'Saved, but no text was found. Check the language.') : found ? 'Text read' : 'No text was found in this file';
+    } finally { worker.terminate(); }
+  },
+});
+
+// Crop PDF: trim white margins automatically, and crop each page on its own if you like.
+async function inkBox(view, n) { // the area of a page that isn't blank, as fractions of the page
+  const c = await renderPage(view, n, .6), { data, width: W, height: H } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (data[i] + data[i + 1] + data[i + 2] < 720) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  c.width = c.height = 0;
+  if (x1 < 0) return null;
+  const m = .015; // a little breathing room
+  return { x: Math.max(0, x0 / W - m), y: Math.max(0, y0 / H - m), w: Math.min(1, x1 / W + m) - Math.max(0, x0 / W - m), h: Math.min(1, y1 / H + m) - Math.max(0, y0 / H - m) };
+}
+Object.assign(TOOLS.crop, {
+  desc: 'Trim the margins: draw the area to keep, or trim white margins automatically, on every page or each page on its own.',
+  keys: `${TOOLS.crop.keys} white space auto trim each page`,
+  options: () => `${sel('o-cscope', 'Crop', [['all', 'The same area on every page'], ['each', 'Each page on its own']])}
+    <div class="row"><button type="button" class="chip" id="o-ctrim">${icon('crop')}Trim white margins automatically</button>
+      <button type="button" class="chip" id="o-cclear">${icon('trash-2')}Clear</button></div>
+    ${STAGE}<p class="hint" id="o-chint"></p>`,
+  async ready([f]) {
+    await stageInit(f, 'crop');
+    const setHint = () => { $('o-chint').textContent = say(val('o-cscope') === 'all' ? 'Drag across the page to mark the area to keep. It applies to every page.' : 'Drag on each page you want to crop; use Previous and Next to move between pages. Pages without a box stay as they are. Click a box to remove it.'); };
+    $('o-cscope').onchange = () => { stage.mode = val('o-cscope') === 'all' ? 'crop' : 'cropeach'; stage.marks = []; drawMarks(); setHint(); };
+    $('o-cclear').onclick = () => { stage.marks = []; drawMarks(); };
+    // one box per page in "each" mode: a new box replaces that page's old one
+    $('stage-page').addEventListener('pointerup', () => setTimeout(() => {
+      if (stage.mode !== 'cropeach') return;
+      const seen = new Set();
+      stage.marks = stage.marks.reverse().filter(m => !seen.has(m.page) && seen.add(m.page)).reverse();
+      drawMarks();
+    }));
+    $('o-ctrim').onclick = async () => {
+      try {
+        const each = val('o-cscope') === 'each', n = stage.view.numPages, boxes = [];
+        for (let i = 1; i <= n; i++) { progress(`Looking at page ${i} of ${n}`, i / n); boxes.push(await inkBox(stage.view, i)); }
+        if (each) stage.marks = boxes.map((b, i) => b && { kind: 'cropeach', page: i + 1, ...b }).filter(Boolean);
+        else {
+          const bs = boxes.filter(Boolean);
+          if (!bs.length) throw new UserError('These pages look blank, so there are no margins to find.');
+          const x = Math.min(...bs.map(b => b.x)), y = Math.min(...bs.map(b => b.y)), r = Math.max(...bs.map(b => b.x + b.w)), btm = Math.max(...bs.map(b => b.y + b.h));
+          stage.marks = [{ kind: 'crop', all: true, page: 1, x, y, w: r - x, h: btm - y }];
+        }
+        drawMarks();
+        showToast(each ? 'Margins found on each page. Adjust any page by drawing a new box.' : 'Found the margins every page shares. Draw a new box to adjust.');
+      } catch (e) { showToast(e.message, true); } finally { setLoading(false); }
+    };
+    setHint();
+  },
+  async run([f]) {
+    const each = val('o-cscope') === 'each', marks = stage.marks.filter(m => m.kind === (each ? 'cropeach' : 'crop'));
+    if (!marks.length) throw new UserError(each ? 'Draw a box on at least one page, or use Trim white margins.' : 'Drag across the page to choose the area to keep, or use Trim white margins.');
+    const doc = await openPdf(f), pages = doc.getPages();
+    pages.forEach((p, i) => {
+      const m = each ? marks.find(q => q.page === i + 1) : marks[0];
+      if (!m) return;
+      const fr = frame(p), a = fr.at(m.x * fr.w, m.y * fr.h), b = fr.at((m.x + m.w) * fr.w, (m.y + m.h) * fr.h);
+      p.setCropBox(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+    });
+    save(await doc.save(), `${stem(f)}-cropped.pdf`);
+    return each ? `Cropped ${plural(marks.length, 'page')}` : 'Cropped every page';
+  },
+});
