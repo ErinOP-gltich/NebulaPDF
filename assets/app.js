@@ -10,7 +10,7 @@ const sky = (() => {
   const cv = $('sky'), ctx = cv.getContext('2d'), hero = cv.parentElement;
   let W = 0, H = 0, stars = [], pages = [], clouds = [], pull = 0, pullTo = 0, running = false, onScreen = true, comet = null;
   let shocks = [], warp = 0, warpTo = 0, lastScroll = scrollY; // click the sky for a shockwave; scroll fast for warp speed
-  const mouse = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 };
+  const mouse = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 }, par = { x: 0, y: 0 }; // par: the clouds' and stars' lean, eased so entering the hero never jolts it
   const wellAt = () => { const r = $('well').getBoundingClientRect(), h = hero.getBoundingClientRect(); return { x: r.left - h.left + r.width / 2, y: r.top - h.top + r.height / 2 }; };
 
   function build() {
@@ -68,7 +68,9 @@ const sky = (() => {
     const t = now / 1000, c = wellAt();
     mouse.x += (mouse.tx - mouse.x) * .1; mouse.y += (mouse.ty - mouse.y) * .1;
     pull += (pullTo - pull) * .06;
-    const near = mouse.x > -1000, px = near ? mouse.x / W - .5 : 0, py = near ? mouse.y / H - .5 : 0;
+    const near = mouse.x > -1000;
+    par.x += ((near ? mouse.x / W - .5 : 0) - par.x) * .045; par.y += ((near ? mouse.y / H - .5 : 0) - par.y) * .045;
+    const px = par.x, py = par.y;
     ctx.clearRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
     clouds.forEach((cl, i) => {
@@ -156,6 +158,7 @@ const sky = (() => {
   });
   addEventListener('scroll', () => { const dy = scrollY - lastScroll; lastScroll = scrollY; if (onScreen && !calm()) warpTo = Math.max(-1, Math.min(1, dy / 45)); }, { passive: true });
   new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); }).observe(hero);
+  new IntersectionObserver(([e]) => root.classList.toggle('hero-view', e.intersectionRatio > .55), { threshold: [0, .55, 1] }).observe(hero);
   // in light mode the nav turns to dark glass while it floats over the night sky
   new IntersectionObserver(([e]) => root.classList.toggle('nav-dark', e.isIntersecting), { rootMargin: '-30px 0px -92% 0px' }).observe(hero);
   document.addEventListener('visibilitychange', sync);

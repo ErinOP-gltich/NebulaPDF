@@ -173,10 +173,10 @@ kbd { font: 500 .72rem/1 var(--f-mono); padding: 4px 6px; border-radius: 4px; ba
 /* ---------- hero (always a night scene) ---------- */
 .hero {
   position: relative; isolation: isolate; overflow: hidden; color: var(--text); background: #05060A;
-  min-height: min(88svh, 880px); display: flex; align-items: center;
+  min-height: min(calc(100vh - 86px), 880px); min-height: min(calc(100svh - 86px), 880px); display: flex; align-items: center; /* the formats strip shows below it on the first screen */
   padding: calc(54px + clamp(24px, 5vh, 56px)) 0 clamp(44px, 7vh, 76px);
 }
-[data-theme="light"] .hero { margin: 64px 10px 0; border-radius: var(--r-xl); min-height: min(calc(100svh - 20px), 960px); }
+[data-theme="light"] .hero { margin: 64px 10px 0; border-radius: var(--r-xl); min-height: min(calc(100svh - 64px - 96px), 880px); }
 .hero-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 .hero-fallback { /* painted nebula behind the canvas, also what shows without JavaScript */
   position: absolute; inset: 0; z-index: -2;
@@ -651,6 +651,8 @@ body::after { content: ''; position: fixed; inset: 0; z-index: 150; pointer-even
 .spy a.active { font: 400 1.6rem/1.1 var(--f-display); letter-spacing: -.01em; text-transform: none; color: var(--text); }
 @media (max-width: 1240px) { .ruler, .spy { display: none; } }
 .on-tool .ruler, .on-tool .spy { display: none; }
+.spy { transition: opacity var(--d-m) var(--ease-out); }
+.hero-view .spy { opacity: 0; pointer-events: none; } /* out of the way of the hero and the formats strip */
 .card .orb { left: 50%; top: 50%; translate: -50% -50%; }
 
 /* =====================================================================
@@ -1017,3 +1019,10 @@ button, a, label, .drop, .card { -webkit-tap-highlight-color: transparent; touch
 @keyframes note-out { to { opacity: 0; transform: translateY(16px); } }
 @media (max-width: 560px) { .theme-note { flex-wrap: wrap; } .theme-note p { flex: 1 1 70%; } .theme-note .btn { order: 3; flex: 1 1 100%; } }
 .btn-ghost.attention { animation: nudge 1.2s var(--ease-out) 3; border-color: var(--gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gold) 25%, transparent); }
+
+/* ---------- smoother to use ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.calm) { scroll-behavior: smooth; }
+  @view-transition { navigation: auto; } /* moving between Home, Studio, Privacy and About cross-fades instead of flashing */
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+}
