@@ -1100,3 +1100,131 @@ Object.assign(TOOLS.crop, {
     return each ? `Cropped ${plural(marks.length, 'page')}` : 'Cropped every page';
   },
 });
+
+/* ---------- New tools: PDF to text, extract images, black & white, pages per sheet ---------- */
+Object.assign(TOOLS, {
+  pdf2text: {
+    group: 'from', name: 'PDF to text', icon: 'type', keys: 'text txt extract copy plain words markdown',
+    desc: 'Pull all the text out of a PDF as a plain .txt file, page by page.',
+    accept: PDF, batch: true, btn: 'Get the text', libs: ['pdfjs'],
+    options: () => check('o-tpages', 'Mark where each page starts', true) + hint('For scanned pages with no real text, use Read text (OCR).'),
+    async run([f]) {
+      const view = await openView(f), out = [];
+      for (let n = 1; n <= view.numPages; n++) {
+        progress(`Page ${n} of ${view.numPages}`, n / view.numPages);
+        const text = (await pageLines(view, n)).lines.map(l => l.text).join('\n').trim();
+        out.push($('o-tpages')?.checked ? `--- Page ${n} ---\n${text}` : text);
+      }
+      const all = out.join('\n\n').trim();
+      if (!all.replace(/--- Page \d+ ---/g, '').trim()) throw new UserError('This PDF has no text to pull out. If it is scanned, try Read text (OCR).');
+      save(new Blob([all], { type: 'text/plain' }), `${stem(f)}.txt`);
+      return `Saved ${plural(all.split(/\s+/).length, 'word')}`;
+    },
+  },
+  pdfimages: {
+    group: 'from', name: 'Extract images', icon: 'images', keys: 'extract images pictures photos save jpg png embedded',
+    desc: 'Save every picture inside a PDF as its own file, at its original quality.',
+    accept: PDF, batch: true, btn: 'Extract images', libs: ['pdflib', 'jszip'],
+    async run([f]) {
+      const doc = await openPdf(f), { PDFRawStream, PDFName } = PDFLib, N = PDFName.of, out = [];
+      let skipped = 0;
+      for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+        if (!(obj instanceof PDFRawStream) || obj.dict.get(N('Subtype'))?.toString() !== '/Image') continue;
+        const d = obj.dict, filter = String(d.get(N('Filter')) || ''), w = +d.get(N('Width'))?.toString(), h = +d.get(N('Height'))?.toString();
+        if (w * h < 400) continue; // tiny masks and dots
+        if (/DCTDecode/.test(filter)) { out.push({ name: `${stem(f)}-image-${out.length + 1}.jpg`, data: new Blob([obj.contents], { type: 'image/jpeg' }) }); continue; } // the JPEG as stored, untouched
+        const cs = String(d.get(N('ColorSpace')) || ''), bpc = +d.get(N('BitsPerComponent'))?.toString();
+        if (!/FlateDecode/.test(filter) || bpc !== 8 || !/DeviceRGB|DeviceGray/.test(cs)) { skipped++; continue; }
+        try {
+          const raw = PDFLib.decodePDFRawStream(obj).decode(), ch = /RGB/.test(cs) ? 3 : 1, c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+          const img = c.getContext('2d').createImageData(w, h);
+          for (let i = 0, j = 0; i < w * h; i++, j += ch) { const v = raw[j]; img.data.set(ch === 3 ? [raw[j], raw[j + 1], raw[j + 2], 255] : [v, v, v, 255], i * 4); }
+          c.getContext('2d').putImageData(img, 0, 0);
+          out.push({ name: `${stem(f)}-image-${out.length + 1}.png`, data: await new Promise(r => c.toBlob(r, 'image/png')) });
+        } catch { skipped++; }
+      }
+      if (!out.length) throw new UserError(skipped ? `This PDF's ${plural(skipped, 'picture')} use a format that can't be saved directly. Try PDF to images instead.` : 'This PDF has no pictures inside.');
+      await saveMany(out, `${stem(f)}-images.zip`);
+      return `Saved ${plural(out.length, 'image')}${skipped ? ` (${skipped} in a format that can't be saved directly)` : ''}`;
+    },
+  },
+  grayscale: {
+    group: 'optimize', name: 'Black & white PDF', icon: 'enhance', keys: 'grayscale greyscale black white mono print ink colour remove',
+    desc: 'Turn a colour PDF into black and white, to save ink or meet a submission rule.',
+    accept: PDF, batch: true, btn: 'Make it black & white', libs: ['pdflib', 'pdfjs'],
+    options: () => sel('o-gq', 'Quality', [['150', 'Standard (150 dpi)'], ['220', 'Sharp (220 dpi)'], ['110', 'Smaller file (110 dpi)']]) +
+      hint('Pages are rebuilt as images, so their text can no longer be selected. Keep the original if you need it.'),
+    async run([f]) {
+      const view = await openView(f), out = await PDFLib.PDFDocument.create(), dpi = +val('o-gq');
+      for (let n = 1; n <= view.numPages; n++) {
+        progress(`Page ${n} of ${view.numPages}`, n / view.numPages);
+        await addImagePage(out, await pageJpeg(view, n, dpi, .85, (ctx, c) => {
+          const img = ctx.getImageData(0, 0, c.width, c.height), p = img.data;
+          for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = p[i] * .299 + p[i + 1] * .587 + p[i + 2] * .114;
+          ctx.putImageData(img, 0, 0);
+        }));
+      }
+      save(await out.save(), `${stem(f)}-bw.pdf`);
+      return 'Saved in black and white';
+    },
+  },
+  nup: {
+    group: 'organize', name: 'Pages per sheet', icon: 'layout-grid', keys: 'n-up 2 up 4 up pages per sheet handout print save paper booklet',
+    desc: 'Put 2, 4, 6 or 9 pages on each sheet, to print handouts or save paper.',
+    accept: PDF, batch: true, btn: 'Make the sheets', libs: ['pdflib'],
+    options: () => row(sel('o-per', 'Pages on each sheet', [['2', '2'], ['4', '4'], ['6', '6'], ['9', '9']]), sel('o-sheet', 'Sheet', [['a4', 'A4'], ['letter', 'US Letter']]), check('o-border', 'Thin border round each page', true)),
+    async run([f]) {
+      const src = await openPdf(f), out = await PDFLib.PDFDocument.create(), per = +val('o-per');
+      const [cols, rows] = { 2: [2, 1], 4: [2, 2], 6: [3, 2], 9: [3, 3] }[per], land = cols > rows;
+      let [W, H] = val('o-sheet') === 'a4' ? [595.28, 841.89] : [612, 792];
+      if (land) [W, H] = [H, W];
+      const pages = await out.embedPages(src.getPages()), m = 24, gap = 12, cw = (W - 2 * m - (cols - 1) * gap) / cols, chh = (H - 2 * m - (rows - 1) * gap) / rows;
+      for (let i = 0; i < pages.length; i += per) {
+        const sheet = out.addPage([W, H]);
+        pages.slice(i, i + per).forEach((pg, k) => {
+          const s = Math.min(cw / pg.width, chh / pg.height), w = pg.width * s, h = pg.height * s, col = k % cols, rowN = Math.floor(k / cols);
+          const x = m + col * (cw + gap) + (cw - w) / 2, y = H - m - (rowN + 1) * chh - rowN * gap + (chh - h) / 2;
+          sheet.drawPage(pg, { x, y, width: w, height: h });
+          if ($('o-border')?.checked) sheet.drawRectangle({ x, y, width: w, height: h, borderColor: PDFLib.rgb(.75, .77, .8), borderWidth: .6 });
+        });
+      }
+      save(await out.save(), `${stem(f)}-${per}-up.pdf`);
+      return `${plural(src.getPageCount(), 'page')} on ${plural(out.getPageCount(), 'sheet')}`;
+    },
+  },
+});
+SUGGEST.pdf.push('pdf2text', 'pdfimages', 'nup', 'grayscale');
+
+/* ---------- AI tools: one-tap starting points, and saving a chat ---------- */
+{
+  const S0 = TOOLS.aisummary.afterOptions;
+  TOOLS.aisummary.afterOptions = function () {
+    S0?.call(this);
+    const field = $('o-focus')?.closest('.field');
+    if (!field || $('o-focus-chips')) return;
+    field.insertAdjacentHTML('afterend', `<div class="row" id="o-focus-chips">${['Risks and obligations', 'Dates and deadlines', 'Money and numbers', 'Action items', 'Explain it simply'].map(t => `<button type="button" class="chip" data-f="${t}">${t}</button>`).join('')}</div>`);
+    $('o-focus-chips').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { $('o-focus').value = b.dataset.f; $('o-focus').focus(); } };
+  };
+  const STARTERS = ['Summarize this in 5 bullet points', 'What are the key dates and deadlines?', 'What does this ask me to do?', 'Are there any risks or unusual terms?', 'Who is mentioned, and what is their role?'];
+  const chatExtras = () => {
+    const log = $('o-chatlog');
+    if (!log) return;
+    if (!$('o-starters')) {
+      log.insertAdjacentHTML('afterend', `<div class="row" id="o-starters">${STARTERS.map(q => `<button type="button" class="chip" data-q="${q}">${icon('chat')}${q}</button>`).join('')}</div>
+        <div class="row" id="o-chattools"><button type="button" class="chip" data-c="save">${icon('download')}Save this chat</button><button type="button" class="chip" data-c="new">${icon('rotate-cw')}New chat</button></div>`);
+      $('o-starters').onclick = e => { const b = e.target.closest('[data-q]'); if (b) { $('o-q').value = b.dataset.q; runTool(); } };
+      $('o-chattools').onclick = e => {
+        const b = e.target.closest('[data-c]');
+        if (!b) return;
+        if (b.dataset.c === 'new') { chat.messages = []; drawChat(); }
+        else save(new Blob([`# Chat about ${chat.file?.name || 'a document'}\n\n${chat.messages.map(m => `**${m.role === 'user' ? 'You' : 'Nebula'}:** ${m.content}`).join('\n\n')}\n`], { type: 'text/markdown' }), `${chat.file ? stem(chat.file) : 'chat'}-chat.md`);
+      };
+    }
+    const empty = !chat.messages.length;
+    $('o-starters').classList.toggle('hidden', !empty);
+    $('o-chattools').classList.toggle('hidden', empty);
+  };
+  const C0 = TOOLS.aichat.afterOptions, draw0 = drawChat;
+  TOOLS.aichat.afterOptions = function () { C0.call(this); chatExtras(); };
+  drawChat = function (...a) { draw0.apply(this, a); chatExtras(); }; // eslint-disable-line no-func-assign
+}

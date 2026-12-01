@@ -1,18 +1,78 @@
 {
   "name": "Nebula",
   "short_name": "Nebula",
-  "description": "25 PDF tools that run entirely on your device: merge, compress, convert, edit, sign and protect PDFs without uploading them.",
+  "description": "52 free PDF, image and AI tools that run on your device: merge, compress, convert, edit, sign, redact and protect PDFs, fix photos, and work on a whole PDF in Studio, without uploading anything.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#05060A",
   "theme_color": "#05060A",
   "icons": [
-    { "src": "assets/app-icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "assets/app-icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "assets/app-icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "assets/app-icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/app-icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/app-icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ],
   "file_handlers": [
-    { "action": "./", "accept": { "application/pdf": [".pdf"] } }
+    {
+      "action": "./",
+      "accept": {
+        "application/pdf": [
+          ".pdf"
+        ],
+        "image/*": [
+          ".jpg",
+          ".jpeg",
+          ".png",
+          ".webp",
+          ".heic"
+        ],
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+          ".docx"
+        ],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [
+          ".xlsx"
+        ],
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": [
+          ".pptx"
+        ]
+      }
+    }
+  ],
+  "id": "/",
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
+  "shortcuts": [
+    {
+      "name": "Studio",
+      "short_name": "Studio",
+      "description": "Edit a whole PDF in one place",
+      "url": "./studio"
+    },
+    {
+      "name": "Merge files",
+      "url": "./#merge"
+    },
+    {
+      "name": "Compress PDF",
+      "url": "./#compress"
+    },
+    {
+      "name": "Sign PDF",
+      "url": "./#sign"
+    }
   ]
 }

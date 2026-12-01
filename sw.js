@@ -7,8 +7,21 @@ const SHELL = 'nebula-shell';
 const LIBS = 'nebula-libs';
 const CDN_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'unpkg.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'tessdata.projectnaptha.com'];
 
+// On install, save every page and the versioned scripts and styles each one uses, so all of them work offline
+// even if you never opened them online.
+const PAGES = ['./', 'studio', 'privacy', 'about'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(['./', 'manifest.webmanifest', 'assets/app-icons/icon-192.png'])).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const c = await caches.open(SHELL);
+    await c.addAll([...PAGES, 'manifest.webmanifest', 'assets/app-icons/icon-192.png', 'assets/aman.webp']);
+    const assets = new Set();
+    for (const p of PAGES) {
+      const html = await (await c.match(p))?.text() || '';
+      for (const [, src] of html.matchAll(/(?:src|href)="(assets\/[^"]+\?v=\d+)"/g)) assets.add(src);
+    }
+    await c.addAll([...assets]).catch(() => {}); // a missing file mustn't stop the install
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 
