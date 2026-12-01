@@ -97,7 +97,7 @@
   padding: 8px var(--gutter); background: var(--bg); border-bottom: 1px solid var(--line);
 }
 .st-doc { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.st-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; color: var(--text); }
+.st-name { margin: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; color: var(--text); }
 .st-count { flex: none; font-size: .76rem; color: var(--muted); }
 .st-top-actions { display: flex; align-items: center; gap: 2px; }
 .st-top-actions .icon-btn { width: 40px; height: 40px; font: 600 1rem/1 var(--f-mono); }

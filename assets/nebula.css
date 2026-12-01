@@ -100,7 +100,7 @@ p { text-wrap: pretty; }
 .mono { font-family: var(--f-mono); font-size: .86em; letter-spacing: -.01em; }
 .ic { width: 20px; height: 20px; flex: none; }
 .ic .duo { fill: var(--duo, currentColor); opacity: var(--duo-a, .22); transition: fill var(--d-m), opacity var(--d-m); }
-.skip { position: fixed; left: 12px; top: -80px; z-index: 300; padding: 10px 16px; border-radius: var(--r-full); background: var(--teal); color: var(--on-accent); font-weight: 600; }
+.skip { position: fixed; left: 12px; top: -80px; z-index: 300; padding: 10px 16px; border-radius: var(--r-full); background: var(--text); color: var(--bg); font-weight: 600; } /* full contrast in both themes */
 .skip:focus { top: 12px; }
 
 /* ---------- nav: a full-width ruled bar, split into cells by hairlines ---------- */
@@ -322,7 +322,7 @@ kbd { font: 500 .72rem/1 var(--f-mono); padding: 4px 6px; border-radius: 4px; ba
 .pillar:first-child { border-left: 0; }
 .pillar:hover { background: color-mix(in srgb, var(--text) 4%, var(--bg-2)); }
 .pillar > .ic { width: 30px; height: 30px; color: var(--text); --duo: var(--teal); --duo-a: .45; }
-.pillar h3 { margin: 16px 0 6px; font: 400 1.5rem/1.15 var(--f-display); letter-spacing: -.01em; }
+.pillar :is(h2, h3) { margin: 16px 0 6px; font: 400 1.5rem/1.15 var(--f-display); letter-spacing: -.01em; }
 .pillar p { margin: 0; color: var(--text-2); font-size: .95rem; }
 .credits .label { margin: 0 0 12px; }
 .credit-list { display: flex; flex-wrap: wrap; gap: 8px; }

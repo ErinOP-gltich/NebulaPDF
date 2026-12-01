@@ -204,6 +204,8 @@ const sky = (() => {
   hero.addEventListener('pointerleave', () => chars.forEach(c => { c.classList.remove('near'); ['--heat', '--lift', '--skew'].forEach(p => c.style.removeProperty(p)); }));
 })();
 
+const HOME_TITLE = document.title; // restored when you leave a tool
+
 /* ---------- marquee: drifts on its own, runs faster and turns with scrolling ---------- */
 (() => {
   const track = $('marquee');
@@ -318,7 +320,7 @@ function drawPalette() {
   const q = $('pal-input').value.trim().toLowerCase();
   palIds = Object.keys(TOOLS).filter(id => matches(TOOLS[id], q));
   palSel = Math.min(palSel, Math.max(0, palIds.length - 1));
-  $('pal-list').innerHTML = palIds.map((id, k) => `<li><button aria-selected="${k === palSel}" data-id="${id}"><span class="card-icon">${icon(TOOLS[id].icon)}</span><span>${TOOLS[id].name}<small>${GROUPS.find(g => g[0] === TOOLS[id].group)[1]}</small></span></button></li>`).join('') || '<li class="empty" style="padding:16px">No tool matches that.</li>';
+  $('pal-list').innerHTML = palIds.map((id, k) => `<li role="none"><button role="option" aria-selected="${k === palSel}" data-id="${id}"><span class="card-icon">${icon(TOOLS[id].icon)}</span><span>${TOOLS[id].name}<small>${GROUPS.find(g => g[0] === TOOLS[id].group)[1]}</small></span></button></li>`).join('') || '<li class="empty" style="padding:16px">No tool matches that.</li>';
   $('pal-list').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
 }
 $('pal-input').oninput = () => { palSel = 0; drawPalette(); };
@@ -408,7 +410,7 @@ function openTool(id, card, files) {
 }
 function goHome(push = true, to = '') {
   // the scroll happens inside the transition: one made after it would be undone when the transition lands
-  swap(() => { showView('dashboard'); if (to) $(to).scrollIntoView(); else scrollTo(0, homeScroll); document.title = 'Nebula'; });
+  swap(() => { showView('dashboard'); if (to) $(to).scrollIntoView(); else scrollTo(0, homeScroll); document.title = HOME_TITLE; });
   if (push && location.hash) history.pushState({}, '', location.pathname + location.search);
 }
 addEventListener('popstate', () => {
